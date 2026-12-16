@@ -1,0 +1,10 @@
+build/
+Modules/
+.DS_Store
+*.p12
+*.provisionprofile
+*.mobileprovision
+*.keychain*
+*.pem
+.env*
+*.log

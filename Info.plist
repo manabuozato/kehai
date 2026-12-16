@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIconFile</key><string>White.icns</string>
+<key>CFBundleName</key><string>White</string>
+<key>CFBundleExecutable</key><string>White</string>
+<key>CFBundleIdentifier</key><string>jp.manabuozato.White</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.6.4</string>
+<key>CFBundleVersion</key><string>10</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>LSUIElement</key><true/>
+<key>NSCameraReactionEffectsEnabled</key><false/>
+<key>NSCameraReactionEffectGesturesEnabledDefault</key><false/>
+<key>NSCameraUsageDescription</key><string>人物を端末内で切り抜き、白い背景に合成します。映像は保存しません。</string>
+<key>NSCameraUseContinuityCameraDeviceType</key><true/>
+</dict></plist>

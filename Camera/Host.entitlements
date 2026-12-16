@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>com.apple.application-identifier</key><string>TEAMID.jp.manabuozato.White</string>
+<key>com.apple.developer.team-identifier</key><string>TEAMID</string>
+<key>com.apple.developer.system-extension.install</key><true/>
+<key>com.apple.security.device.camera</key><true/>
+<key>com.apple.security.application-groups</key><array><string>TEAMID.jp.manabuozato.White</string></array>
+</dict></plist>

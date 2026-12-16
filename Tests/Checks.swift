@@ -1,0 +1,152 @@
+import AVFoundation
+import CoreImage
+import CoreMediaIO
+@main struct Checks {
+ static func main() throws {
+    var cadence=PreviewCadence()
+    for rate in [15.0,29.97,30.0,60.0] {
+        cadence=PreviewCadence()
+        let count=(0..<Int(rate.rounded())*10).filter {
+            cadence.accepts(Double($0)/rate,previewOnly:true)
+        }.count
+        precondition(count==150)
+    }
+    precondition(cadence.accepts(0,previewOnly:true))
+    precondition(!cadence.accepts(0.033,previewOnly:true))
+    for i in 1...300 { precondition(cadence.accepts(Double(i)/30,previewOnly:false)) }
+    precondition(cadence.accepts(10.01,previewOnly:true))
+    precondition(cadence.accepts(.nan,previewOnly:true))
+    print("PASS preview 15 fps, immediate stream transition, timestamp reset")
+    #if WHITE_CAMERA
+    for tick in 1...54000 {
+        let t=Double(tick)/30
+        precondition(Sink.writerActive(lastSent:t-1.0/30, now:t))
+    }
+    precondition(!Sink.writerActive(lastSent:1, now:2.25))
+    print("PASS simulated 30 minutes with regular writes, stalled writer timeout")
+    #endif
+    let r=Renderer(), box=CGRect(x:0,y:0,width:1280,height:720)
+    let input=CIImage(color:.red).cropped(to:box)
+    let mask=CIImage(color:.white).cropped(to:CGRect(x:320,y:0,width:640,height:720)).composited(over:CIImage(color:.black)).cropped(to:box)
+    var l=Layout()
+    func check(_ m:CIImage?,_ point:(Int,Int)?) {
+        let f=r.frame(r.compose(input,m,l))!
+        let b=f.imageBuffer!
+        CVPixelBufferLockBaseAddress(b,.readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(b,.readOnly) }
+        let p=CVPixelBufferGetBaseAddress(b)!.assumingMemoryBound(to:UInt8.self)
+        let row=CVPixelBufferGetBytesPerRow(b)
+        for y in 0..<1080 {
+            for x in 0..<1920 {
+                let i=y*row+4*x
+                if point == nil || x==0 || x==1919 {
+                    precondition(p[i]==255 && p[i+1]==255 && p[i+2]==255 && p[i+3]==255,"white failed \(x) \(y)")
+                }
+                if let (u,v)=point, u==x && v==y { let expected = Int((l.transparency * 2.55).rounded())
+                    precondition(abs(Int(p[i])-expected)<=2 && abs(Int(p[i+1])-expected)<=2 && p[i+2]==255 && p[i+3]==255,"placement or transparency") }
+            }
+        }
+    }
+    check(nil,nil)
+    for i in 0...3 {
+        l.place(i); check(mask,(Int(l.x*1920),Int(l.y*1080)))
+    }
+    // Measure the actual rendered foreground, including a non-centred subject.
+    let cutout=CIImage(color:.white).cropped(to:CGRect(x:256,y:72,width:704,height:504))
+        .composited(over:CIImage(color:.black).cropped(to:box))
+    func edges(_ v: Layout, threshold: UInt8 = 128) -> (Int,Int,Int) {
+        let buffer=r.frame(r.compose(input,cutout,v))!.imageBuffer!
+        CVPixelBufferLockBaseAddress(buffer,.readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer,.readOnly) }
+        let base=CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to:UInt8.self)
+        let row=CVPixelBufferGetBytesPerRow(buffer)
+        var left=1920, right=0, bottom=0
+        for y in 0..<1080 {
+            for x in 0..<1920 where base[y*row+4*x]<threshold {
+                left=min(left,x); right=max(right,x); bottom=max(bottom,y)
+            }
+        }
+        precondition(right>left && bottom>0)
+        return (left,right,bottom)
+    }
+    for mirror in [false,true] {
+        for x in [0.23,0.5,0.77] {
+            var v=Layout(size:0.52,x:x,y:0.63,mirror:mirror)
+            let start=edges(v)
+            let anchor=v.resizeAnchor(subject:CGRect(x:0.2,y:0.2,width:0.55,height:0.7))
+            for size in [0.35,0.12,0.6,0.52] {
+                v.zoom(size,anchor:anchor)
+                let end=edges(v)
+                precondition(abs(end.2-start.2)<=1)
+                if x<0.5 { precondition(abs(end.0-start.0)<=1) }
+                if x>0.5 { precondition(abs(end.1-start.1)<=1) }
+                if x==0.5 { precondition(v.x==0.5) }
+            }
+        }
+    }
+    print("PASS rendered left, centre, right, bottom, mirror and round trip within 1 px")
+    let old=try JSONDecoder().decode(Layout.self,from:Data(#"{"size":0.12,"camera":"","x":0.88,"y":0.91,"mirror":true}"#.utf8))
+    precondition(old.transparency==0 && old.mirror && old.size==0.12 && old.x==0.88 && old.y==0.91)
+    precondition(old.saturation==100 && old.mood==nil)
+    var moodLayout=Layout(size:0.55,x:0.725,y:0.725,mirror:true,camera:"test")
+    moodLayout.saturation=72
+    precondition(Mood.allCases.map(\.rawValue)==["まあ ふつうに","ちょこん","すーん","けはいをけせ"])
+    precondition(Mood.allCases.map { 100-$0.values.transparency } == [90,70,60,25])
+    precondition(Mood.allCases.map { $0.values.saturation } == [80,70,50,0])
+    precondition(Mood.allCases.map { $0.values.size } == [0.624,0.576,0.384,0.24])
+    precondition(Mood.allCases.allSatisfy { $0.values.x>0.5 })
+    precondition(Mood.normal.values.x < Mood.small.values.x)
+    for mood in Mood.allCases {
+        moodLayout.apply(mood)
+        let v=mood.values
+        precondition(moodLayout.mood==mood && moodLayout.mirror && moodLayout.camera=="test")
+        precondition(moodLayout.x==v.x && moodLayout.size==v.size && abs(moodLayout.y+v.size/2-1)<0.00001)
+        precondition(moodLayout.saturation==v.saturation && moodLayout.transparency==v.transparency)
+        let saved=try JSONDecoder().decode(Layout.self,from:JSONEncoder().encode(moodLayout))
+        precondition(saved.mood==mood)
+        let bounds=edges(saved,threshold:230)
+        precondition(bounds.1>bounds.0)
+        let expectedX = (v.x + 0.025*v.size)*1920
+        precondition(abs(Double(bounds.0+bounds.1)/2-expectedX)<3)
+        precondition(abs(Double(bounds.1-bounds.0+1)-0.55*v.size*1920)<4)
+        moodLayout.move(0.2,0.3)
+        precondition(moodLayout.mood==nil)
+        var edited=moodLayout
+        edited.zoom(1.4); edited.saturation=199; edited.transparency=96
+        edited.camera="usb"; edited.mirror=false
+        var reopened=try JSONDecoder().decode(Layout.self,from:JSONEncoder().encode(edited))
+        reopened.restoreMood()
+        precondition(reopened.mood==mood && reopened.camera=="usb" && !reopened.mirror)
+    }
+    moodLayout.transparency=1
+    precondition(moodLayout.mood==nil)
+    l.saturation=0
+    let gray=r.frame(r.compose(input,mask,l))!.imageBuffer!
+    CVPixelBufferLockBaseAddress(gray,.readOnly)
+    let pixel=CVPixelBufferGetBaseAddress(gray)!.assumingMemoryBound(to:UInt8.self)+540*CVPixelBufferGetBytesPerRow(gray)+960*4
+    precondition(pixel[0]>0 && pixel[0]<255 && pixel[0]==pixel[1] && pixel[1]==pixel[2])
+    CVPixelBufferUnlockBaseAddress(gray,.readOnly)
+    l.saturation=200; check(nil,nil)
+    l.saturation=100
+    print("PASS moods, anchors, grayscale, legacy saturation and white fallback")
+    for percent in [0.0,25,50,75,100] {
+        l.transparency=percent
+        check(mask,percent==100 ? nil : (960,540))
+    }
+    l.transparency=37
+    check(nil,nil)
+    print("PASS legacy layout, 0/25/50/75/100% and absent mask")
+    l.saturation=65; l.move(0.32,0.68); l.mirror=true; l.zoom(0.44)
+    let restored=try JSONDecoder().decode(Layout.self,from:JSONEncoder().encode(l))
+    precondition(restored==l)
+    print("PASS white 2073600 pixels, presets, settings roundtrip")
+    print(Sink.name,Sink().find() as Any)
+    for d in AVCaptureDevice.DiscoverySession(deviceTypes:[.builtInWideAngleCamera,.external],mediaType:.video,position:.unspecified).devices {
+        print(d.localizedName,String(d.transportType,radix:16),d.isInUseByAnotherApplication,d.uniqueID.uppercased()==Sink.uid)
+    }
+    let blank=r.frame(r.white.cropped(to:r.canvas))!.imageBuffer!
+    let start=ProcessInfo.processInfo.systemUptime
+    for _ in 0..<30 { autoreleasepool { precondition(r.mask(blank)==nil) } }
+    print("PASS Vision blank x30, elapsed",ProcessInfo.processInfo.systemUptime-start)
+ }
+}

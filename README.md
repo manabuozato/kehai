@@ -1,0 +1,43 @@
+# kehai
+
+<img src="Assets/kehaiCharacter.png" align="right" width="96" alt="真顔のkehai">
+
+相手の画面に、どでかく映りたくない！
+
+Web会議で、自分を白い画面のすみに小さく映すMac用の仮想カメラです。
+「まあ ふつうに」「ちょこん」「すーん」「けはいをけせ」から選んで、位置や大きさ、濃さ、色の鮮やかさを調整できます。
+
+[公式サイトで試す・無料ベータ版を入手](https://kehai.manabuozato.chatgpt.site/#release)　[不具合を報告する](https://github.com/manabuozato/kehai/issues)
+
+## Zoomで使う
+
+Appleシリコン搭載のMac、macOS 15以降。OBSやアカウント登録は不要です。
+
+1. 公式サイトのDMGを開き、kehaiを「アプリケーション」にドラッグします。DMGを取り出し、コピーしたkehaiを起動します。
+2. システム設定の「一般」→「ログイン項目と機能拡張」→「カメラ機能拡張」でkehaiをオンにします。管理対象のMacでは管理者の承認が必要な場合があります。
+3. 気分を選び、カメラの使用を許可します。Zoomのビデオ設定で「kehai」を選び、背景やぼかしをオフにします。会議前に映像を確認してください。
+
+プレビューを閉じても会議中は映像が続きます。「けはいをけせ」でもカメラは動いています。映像を送らないときは会議側でビデオをオフにしてください。映像処理はMac内で行い、kehaiは映像を保存・外部送信しません。[設定と診断ログについて](Camera/Privacy.txt)
+
+## ソースから確認する
+
+AppleシリコンのMacにmacOS 15対応のSwiftコンパイラとSDKを用意し、ターミナルで実行します。
+
+```sh
+git clone https://github.com/manabuozato/kehai.git
+cd kehai
+bash Camera/build.sh check
+```
+
+アプリと拡張をコンパイルし、拡張・描画のテストとバンドルの署名検証を行います。checkの出力は構造確認専用です。インストールや配布には使えません。
+
+- White.swift はメニューバーと気分の選択画面、Capture.swift と Video.swift はカメラ入力と人物の合成を担当します。
+- Camera/main.swift はCore Media I/O Camera Extension、Camera/Activation.swift は拡張の有効化を担当します。Whiteは開発時の旧名です。
+- 独自の署名版を作る場合はホスト、拡張、App Group、署名要件の識別子を自分のチーム用に揃えてください。旧識別子は `git grep -n jp.manabuozato` で探せます。公式版との衝突を避けるため、仮想デバイスの識別子も変更してください。
+- Camera/build.sh の release は、Developer ID Application証明書、自分のホスト用プロビジョニングプロファイルとSystem Extension権限が必要です。WHITE_TEAM、WHITE_IDENTITY、WHITE_PROFILEをローカルに設定し、必要に応じてWHITE_KEYCHAINを指定します。外部配布前に別途[Appleの公証](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)とチケットの添付を行ってください。
+
+## 改善に参加する
+
+気に入らなかったら、直してください。Issueやプルリクエストを歓迎します。再現手順、macOSとkehaiのバージョンがあると助かります。顔や会議の映像、認証情報は投稿しないでください。
+
+コードは[MIT License](LICENSE)です。アイコンとキャラクターは[素材の利用条件](Assets/NOTICE.md)をご覧ください。

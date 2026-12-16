@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>kehai</string>
+<key>CFBundleDisplayName</key><string>kehai</string>
+<key>CFBundleIdentifier</key><string>jp.manabuozato.White.Camera</string>
+<key>CFBundleExecutable</key><string>jp.manabuozato.White.Camera</string>
+<key>CFBundlePackageType</key><string>SYSX</string>
+<key>CFBundleVersion</key><string>22</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>CMIOExtension</key><dict>
+<key>CMIOExtensionMachServiceName</key><string>TEAMID.jp.manabuozato.White.Camera</string>
+</dict>
+<key>NSSystemExtensionUsageDescription</key><string>白い背景に合成した映像を会議アプリに送ります。</string>
+</dict></plist>
