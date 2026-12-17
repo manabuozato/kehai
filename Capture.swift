@@ -36,6 +36,11 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var rawTime=0.0, previousPTS = -1.0
     private var fallbackID=""
     private var cadence=PreviewCadence()
+    private var held: CVPixelBuffer?
+    private func resetMotion() {
+        held=nil
+        cadence=PreviewCadence()
+    }
     override init() {
         super.init()
         Self.arrivals.setEventHandler { [weak self] in
@@ -81,7 +86,10 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     }
     var session: AVCaptureSession?
     var renderer: Renderer?
-    var current="", layout=Layout(), preview=false
+    var current="", preview=false
+    var layout=Layout() {
+        didSet { if layout != oldValue { resetMotion() } }
+    }
     var report: (String,Bool)->Void = {_,_ in}
     var last=0.0, frames=0, sent=0, masks=0
     func stop() {
@@ -95,7 +103,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         session?.stopRunning(); session=nil; renderer=nil; sink.stop()
         subject.withLock { $0=nil }
         display?.sampleBufferRenderer.flush(removingDisplayedImage:true)
-        cadence=PreviewCadence()
+        resetMotion()
         current=""; frames=0; sent=0; masks=0
     }
     func update(_ v: Layout, device: AVCaptureDevice?, show: Bool, demand: Bool, available: Bool) {
@@ -137,6 +145,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 guard s.isRunning else { stop(); report("カメラを開始できません",false); return }
             }
             }
+            if demand != sink.connected { resetMotion() }
             if !demand { sink.stop() }
             if demand && !sink.start() {
                 if !show { stop() }
@@ -152,11 +161,24 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         }
     }
     private func render(_ b:CVPixelBuffer,pts:Double) {
-            guard let renderer, cadence.accepts(pts,previewOnly:preview && !sink.connected) else {return}
+            guard let renderer else { return }
+            let fps=layout.fps
+            let clock=pts.isFinite ? pts : ProcessInfo.processInfo.systemUptime
+            if !cadence.accepts(clock,previewOnly:preview && !sink.connected,fps:fps) {
+                if sink.connected, let held, let sample=renderer.timedFrame(held), sink.send(sample) {
+                    sent+=1
+                    #if !WHITE_CAMERA
+                    sink.observe(sample,on:work)
+                    #endif
+                }
+                return
+            }
+            held=nil
             let m=layout.transparency >= 100 ? nil : renderer.mask(b)
             if preview, let bounds=renderer.subject { subject.withLock { $0=bounds } }
             let image=renderer.compose(CIImage(cvPixelBuffer:b),m,layout)
-            guard let f=renderer.frame(image) else { return }
+            guard let f=renderer.frame(image) else { resetMotion(); return }
+            if fps < 30 && sink.connected { held=f.imageBuffer }
             if preview, let display {
                 let r=display.sampleBufferRenderer
                 if r.requiresFlushToResumeDecoding { r.flush() }

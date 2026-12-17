@@ -35,7 +35,7 @@ final class Port: NSObject, CMIOExtensionStreamSource {
     unowned let camera: Camera
     let formats = [format]
     private(set) var writer: CMIOExtensionClient?
-    lazy var stream = CMIOExtensionStream(localizedName: input ? "kehai Input" : "kehai",
+    lazy var stream = CMIOExtensionStream(localizedName: input ? "kehai wo kese Input" : "kehai wo kese",
         streamID: UUID(uuidString: input ? "ECAB25BC-D2CB-444A-BD53-9916C4F19343" : "BD835E33-6546-46D7-85F8-3E32D18FC76C")!,
         direction: input ? .sink : .source, clockType: .hostTime, source: self)
     init(_ camera: Camera, input: Bool) { self.camera = camera; self.input = input }
@@ -74,20 +74,20 @@ final class Provider: NSObject, CMIOExtensionProviderSource {
     func disconnect(from client: CMIOExtensionClient) {}
     func providerProperties(forProperties keys: Set<CMIOExtensionProperty>) throws -> CMIOExtensionProviderProperties {
         let p = CMIOExtensionProviderProperties(dictionary: [:])
-        p.manufacturer = "kehai"
+        p.manufacturer = "kehai wo kese"
         return p
     }
     func setProviderProperties(_ properties: CMIOExtensionProviderProperties) throws {}
 }
 
 final class Camera: NSObject, CMIOExtensionDeviceSource {
-    lazy var device = CMIOExtensionDevice(localizedName: "kehai", deviceID: UUID(uuidString: "63A24F27-A5DF-4F4F-91B7-AA2D0D3323E3")!, legacyDeviceID: nil, source: self)
+    lazy var device = CMIOExtensionDevice(localizedName: "kehai wo kese", deviceID: UUID(uuidString: "63A24F27-A5DF-4F4F-91B7-AA2D0D3323E3")!, legacyDeviceID: nil, source: self)
     lazy var output = Port(self, input: false)
     lazy var input = Port(self, input: true)
     var availableProperties: Set<CMIOExtensionProperty> { [.deviceModel, .deviceTransportType] }
     func deviceProperties(forProperties keys: Set<CMIOExtensionProperty>) throws -> CMIOExtensionDeviceProperties {
         let p = CMIOExtensionDeviceProperties(dictionary: [:])
-        p.model = "kehai"
+        p.model = "kehai wo kese"
         p.transportType = 0x76697274
         return p
     }
@@ -181,7 +181,7 @@ try camera.device.addStream(camera.output.stream)
 try camera.device.addStream(camera.input.stream)
 try provider.service.addDevice(camera.device)
 #if CAMERA_CHECK
-precondition(camera.device.localizedName == "kehai")
+precondition(camera.device.localizedName == "kehai wo kese")
 precondition(camera.device.deviceID.uuidString == "63A24F27-A5DF-4F4F-91B7-AA2D0D3323E3")
 precondition(camera.output.stream.direction == .source && camera.input.stream.direction == .sink)
 precondition(video.dimensions.width == 1920 && video.dimensions.height == 1080)
@@ -201,7 +201,7 @@ precondition(CVPixelBufferLockBaseAddress(pixel, .readOnly) == 0)
 let bytes = CVPixelBufferGetBaseAddress(pixel)!.assumingMemoryBound(to: UInt8.self)
 for i in 0..<CVPixelBufferGetDataSize(pixel) { precondition(bytes[i] == 255) }
 CVPixelBufferUnlockBaseAddress(pixel, .readOnly)
-print("PASS kehai, source + sink, 1080p30, white fallback")
+print("PASS kehai wo kese, source + sink, 1080p30, white fallback")
 #else
 CMIOExtensionProvider.startService(provider: provider.service)
 dispatchMain()

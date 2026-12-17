@@ -7,7 +7,7 @@ final class CameraActivation: NSObject, OSSystemExtensionRequestDelegate {
     func activate() {
         guard !requestInProgress else { return }
         guard Bundle.main.bundleURL.deletingLastPathComponent().path == "/Applications" else {
-            inform("kehaiを「アプリケーション」フォルダに移動してから、もう一度開いてください。")
+            inform(tr("kehai wo keseを「アプリケーション」フォルダに移動してから、もう一度開いてください。", "Move kehai wo kese to Applications and open it again."))
             return
         }
         let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: "jp.manabuozato.White.Camera", queue: .main)
@@ -20,19 +20,19 @@ final class CameraActivation: NSObject, OSSystemExtensionRequestDelegate {
         new.bundleVersion.compare(old.bundleVersion, options: .numeric) == .orderedDescending ? .replace : .cancel
     }
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        inform("システム設定の「一般」から「ログイン項目と機能拡張」を開き、「カメラ機能拡張」でkehaiを許可してください。")
+        inform(tr("システム設定の「一般」から「ログイン項目と機能拡張」を開き、「カメラ機能拡張」でkehai wo keseを許可してください。", "In System Settings, go to General > Login Items & Extensions > Camera Extensions and enable kehai wo kese."))
     }
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
         requestInProgress = false
-        if result == .willCompleteAfterReboot { inform("Macを再起動するとkehaiのカメラが有効になります。") }
+        if result == .willCompleteAfterReboot { inform(tr("Macを再起動するとkehai wo keseのカメラが有効になります。", "Restart your Mac to enable the kehai wo kese camera.")) }
     }
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
         requestInProgress = false
-        inform("カメラ拡張を有効にできませんでした。\n" + error.localizedDescription)
+        inform(tr("カメラ拡張を有効にできませんでした。\n", "Could not enable the camera extension.\n") + error.localizedDescription)
     }
     private func inform(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "kehai"
+        alert.messageText = "kehai wo kese"
         alert.informativeText = message
         alert.runModal()
     }

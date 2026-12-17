@@ -88,11 +88,39 @@ import CoreMediaIO
     let old=try JSONDecoder().decode(Layout.self,from:Data(#"{"size":0.12,"camera":"","x":0.88,"y":0.91,"mirror":true}"#.utf8))
     precondition(old.transparency==0 && old.mirror && old.size==0.12 && old.x==0.88 && old.y==0.91)
     precondition(old.saturation==100 && old.mood==nil)
+    precondition(old.fps == 30)
+    for (index, rate) in Layout.rates.enumerated() {
+        var choice=old
+        choice.apply(.quiet)
+        choice.motion=Double(index)
+        var saved=try JSONDecoder().decode(Layout.self,from:JSONEncoder().encode(choice))
+        precondition(saved.fps == rate)
+        for preview in [true,false] {
+            var gate=PreviewCadence()
+            let count=(0..<900).filter { gate.accepts(Double($0)/30,previewOnly:preview,fps:rate) }.count
+            precondition(count == Int(30*(preview ? min(rate,15) : rate)))
+        }
+        saved.restoreMood()
+        precondition(saved.fps == 30)
+    }
+    let original=r.frame(r.compose(input,mask,l))!
+    let repeated=r.timedFrame(original.imageBuffer!)!
+    precondition(repeated.imageBuffer === original.imageBuffer)
+    precondition(repeated.presentationTimeStamp > original.presentationTimeStamp)
+    print("PASS seven motion rates, preview limits, persistence, restore and fresh timestamps")
     var moodLayout=Layout(size:0.55,x:0.725,y:0.725,mirror:true,camera:"test")
     moodLayout.saturation=72
+    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
+    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map(\.rawValue)==["まあ ふつうに","ちょこん","すーん","けはいをけせ"])
+    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
+    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map { 100-$0.values.transparency } == [90,70,60,25])
+    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
+    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map { $0.values.saturation } == [80,70,50,0])
+    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
+    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map { $0.values.size } == [0.624,0.576,0.384,0.24])
     precondition(Mood.allCases.allSatisfy { $0.values.x>0.5 })
     precondition(Mood.normal.values.x < Mood.small.values.x)

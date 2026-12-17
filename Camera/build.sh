@@ -27,33 +27,31 @@ case "$mode" in
 esac
 mkdir -p build Modules
 root=$(mktemp -d "$PWD/build/camera-$mode.XXXXXX")
-app="$root/kehai.app"
+app="$root/kehai wo kese.app"
 plugin="$app/Contents/Library/SystemExtensions/$ext.systemextension"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$plugin/Contents/MacOS"
 cp Assets/kehai.icns Assets/kehaiCharacter.png "$app/Contents/Resources/"
-cp Camera/Privacy.txt "$app/Contents/Resources/"
+cp Camera/Privacy*.txt "$app/Contents/Resources/"
+cp -R Camera/en.lproj Camera/ja.lproj "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIconFile -string kehai.icns "$app/Contents/Info.plist"
 sed "s/TEAMID/$team/g" Camera/Info.plist > "$plugin/Contents/Info.plist"
-for key in CFBundleVersion CFBundleShortVersionString; do
-  version=$(plutil -extract "$key" raw "$plugin/Contents/Info.plist")
-  plutil -replace "$key" -string "$version" "$app/Contents/Info.plist"
-done
-# Keep the already registered kehai extension at 0.9.0 (22).
-plutil -replace CFBundleShortVersionString -string 0.9.6 "$app/Contents/Info.plist"
-plutil -replace CFBundleVersion -string 28 "$app/Contents/Info.plist"
+# UI-only release. Keep the installed camera extension on its own version.
+plutil -replace CFBundleVersion -string 31 "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.9.9 "$app/Contents/Info.plist"
+plutil -insert CFBundleDevelopmentRegion -string en "$app/Contents/Info.plist"
 for key in CFBundleName CFBundleExecutable; do
-  plutil -replace "$key" -string kehai "$app/Contents/Info.plist"
+  plutil -replace "$key" -string "kehai wo kese" "$app/Contents/Info.plist"
 done
-plutil -insert CFBundleDisplayName -string kehai "$app/Contents/Info.plist"
-plutil -insert NSSystemExtensionUsageDescription -string "会議アプリでkehaiをカメラとして使います。" "$app/Contents/Info.plist"
+plutil -insert CFBundleDisplayName -string "kehai wo kese" "$app/Contents/Info.plist"
+plutil -insert NSSystemExtensionUsageDescription -string "会議アプリでkehai wo keseをカメラとして使います。" "$app/Contents/Info.plist"
 for target in Host Camera; do
   sed "s/TEAMID/$team/g" "Camera/$target.entitlements" > "$root/$target.entitlements"
 done
 plutil -lint "$root/"*.entitlements "$app/Contents/Info.plist" "$plugin/Contents/Info.plist"
 compile=(swiftc -O -target arm64-apple-macos15.0 -module-cache-path "$PWD/Modules")
 "${compile[@]}" Camera/main.swift -o "$plugin/Contents/MacOS/$ext"
-"${compile[@]}" -D WHITE_CAMERA White.swift Video.swift Capture.swift Camera/Activation.swift -o "$app/Contents/MacOS/kehai"
+"${compile[@]}" -D WHITE_CAMERA White.swift Video.swift Capture.swift Camera/Activation.swift -o "$app/Contents/MacOS/kehai wo kese"
 if [[ $mode == check ]]; then
   "${compile[@]}" -D CAMERA_CHECK Camera/main.swift -o "$root/check"
   "$root/check"

@@ -126,7 +126,7 @@ struct Monitor: NSViewRepresentable {
         layer.backgroundColor = NSColor.white.cgColor
         layer.videoGravity = .resizeAspect
         view.layer = layer
-        view.setAccessibilityLabel("プレビュー。クリックまたはドラッグで移動、ピンチで拡大縮小")
+        view.setAccessibilityLabel(tr("プレビュー。クリックまたはドラッグで移動、ピンチで拡大縮小", "Preview. Click or drag to move. Pinch to resize."))
         return view
     }
     func updateNSView(_ view: PreviewSurface, context: Context) {}
@@ -152,7 +152,7 @@ private struct MoodSample: View {
                 .offset(x:284*v.x - 0.484*side,y:side*0.055)
                 .frame(width:284,height:158,alignment:.bottomLeading)
                 .background(.white)
-            Text(mood.rawValue)
+            Text(mood.title)
                 .font(.system(size:16,weight:.medium))
                 .foregroundStyle(Color(white:0.2))
                 .padding(16)
@@ -198,15 +198,17 @@ private struct CharacterTrack: NSViewRepresentable {
 
 private struct CharacterSlider: View {
     enum Kind {
-        case size, opacity, color
+        case size, opacity, color, motion
         var spec: (left: String, right: String, title: String, bounds: ClosedRange<Double>) {
             switch self {
-            case .size: ("きゅっ", "どーん", "サイズ", 12...200)
-            case .opacity: ("すっ", "くっきり", "不透明度", 0...100)
-            case .color: ("さらり", "ぱきっ", "彩度", 0...200)
+            case .size: (tr("きゅっ", "Tiny"), tr("どーん", "Big"), tr("サイズ", "Size"), 12...200)
+            case .opacity: (tr("すっ", "Faint"), tr("くっきり", "Solid"), tr("不透明度", "Opacity"), 0...100)
+            case .motion: (tr("たまに", "Rarely"), tr("ぬるぬる", "Smooth"), tr("動き", "Motion"), 0...Double(Layout.rates.count-1))
+            case .color: (tr("さらり", "Soft"), tr("ぱきっ", "Vivid"), tr("彩度", "Saturation"), 0...200)
             }
         }
     }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let kind: Kind
     @Binding var value: Double
     var onEditing: (Bool) -> Void = { _ in }
@@ -219,7 +221,9 @@ private struct CharacterSlider: View {
         let span = spec.bounds.upperBound - low
         let t = min(1, max(0, (value-low)/span))
         let side = kind == .size ? 18 + 25 * sqrt(t) : 35
-        let number = value.formatted(.number.precision(.fractionLength(0...1))) + "%"
+        let rate = kind == .motion ? Layout.rates[Int(value)] : 30
+        let speed = rate <= 1 ? tr("約\(Int(1/rate))秒に1回", "Every \(Int(1/rate))s") : tr("最大\(Int(rate)) fps", "Up to \(Int(rate)) fps")
+        let number = kind == .motion ? speed : value.formatted(.number.precision(.fractionLength(0...1))) + "%"
         HStack(spacing: 10) {
             Text(spec.left).frame(width:58, alignment:.trailing).accessibilityHidden(true)
             ZStack(alignment:.leading) {
@@ -227,11 +231,20 @@ private struct CharacterSlider: View {
                 Capsule().fill(.primary.opacity(0.4)).frame(width:travel*t,height:5).offset(x:radius)
                 ZStack(alignment:.bottom) {
                     Circle().fill(kind == .color ? Color(hue:0.55,saturation:0.72*t,brightness:0.98) : .white)
-                    Image(nsImage:MoodSample.character).resizable().interpolation(.high)
-                        .frame(width:side,height:side)
-                        .saturation(kind == .color ? t*4 : 1)
-                        .opacity(kind == .opacity ? 0.18 + 0.82*t : 1)
-                        .offset(y:max(0,side-37))
+                    if kind == .motion && !reduceMotion {
+                        TimelineView(.periodic(from: .now, by: 1/rate)) { tick in
+                            let phase = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.4)
+                            Image(nsImage:MoodSample.character).resizable().interpolation(.high)
+                                .frame(width:side,height:side)
+                                .offset(x:3 * sin(phase * 2 * .pi / 2.4))
+                        }
+                    } else {
+                        Image(nsImage:MoodSample.character).resizable().interpolation(.high)
+                            .frame(width:side,height:side)
+                            .saturation(kind == .color ? t*4 : 1)
+                            .opacity(kind == .opacity ? 0.18 + 0.82*t : 1)
+                            .offset(y:max(0,side-37))
+                    }
                 }
                 .frame(width:radius*2,height:radius*2)
                 .clipShape(Circle())
@@ -248,8 +261,8 @@ private struct CharacterSlider: View {
             .onKeyPress(.leftArrow) { value = max(low,value-1); return .handled }
             .onKeyPress(.rightArrow) { value = min(spec.bounds.upperBound,value+1); return .handled }
             .accessibilityRepresentation {
-                Slider(value:$value, in:spec.bounds)
-                    .accessibilityLabel(spec.title + "、" + spec.left + "から" + spec.right)
+                Slider(value:$value, in:spec.bounds, step:1)
+                    .accessibilityLabel(spec.title + tr("、", ", ") + spec.left + tr("から", " to ") + spec.right)
                     .accessibilityValue(number)
             }
             .help(spec.title + " " + number)
@@ -280,7 +293,7 @@ struct Panel: View {
                             MoodSample(mood:mood,selected:model.layout.mood==mood && expanding==nil)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(mood.rawValue)
+                        .accessibilityLabel(mood.title)
                         .accessibilityValue(mood.hint)
                         .help(mood.hint)
                         .scaleEffect(zoomed ? 576.0/284 : 1)
@@ -298,9 +311,9 @@ struct Panel: View {
             ZStack {
                 if model.choosing {
                     HStack {
-                        Text("今日のＷｅｂ会議。どんなかんじでいく？").font(.headline)
+                        Text(tr("今日のＷｅｂ会議。どんなかんじでいく？", "How do you want to show up today?")).font(.headline)
                         Spacer()
-                        Button("今の設定で始める") { start(nil) }
+                        Button(tr("今の設定で始める", "Use current settings")) { start(nil) }
                             .buttonStyle(.borderless)
                     }
                 } else {
@@ -312,7 +325,7 @@ struct Panel: View {
             .padding(.horizontal,4)
             .padding(.top,12)
             if !["待機中", "プレビュー中", "仮想カメラ使用中"].contains(model.status) {
-                Text(model.status).font(.callout).foregroundStyle(.secondary)
+                Text(displayStatus(model.status)).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal:false,vertical:true).padding(.top,8)
             }
         }
@@ -339,7 +352,7 @@ struct Panel: View {
                 } label: {
                     HStack(spacing: 7) {
                         Image(systemName:"square.grid.2x2.fill").font(.system(size:16))
-                        Text("気分を選び直す").font(.system(size:14,weight:.semibold))
+                        Text(tr("気分を選び直す", "Change mood")).font(.system(size:14,weight:.semibold))
                     }
                     .padding(.horizontal, 5)
                     .frame(minHeight: 24)
@@ -347,14 +360,14 @@ struct Panel: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .accessibilityValue(model.layout.mood?.rawValue ?? "カスタム")
-                .help("4分割の選択画面に戻る")
+                .accessibilityValue(model.layout.mood?.title ?? tr("カスタム", "Custom"))
+                .help(tr("4分割の選択画面に戻る", "Back to the four moods"))
                 .disabled(expanding != nil)
                 Button { showDetails.toggle() } label: {
-                    Label("詳細",systemImage:"slider.horizontal.3").fixedSize()
+                    Label(tr("詳細", "Details"),systemImage:"slider.horizontal.3").fixedSize()
                 }
                 .buttonStyle(.borderless)
-                .help("サイズ、透明度、彩度を調整")
+                .help(tr("サイズ、透明度、彩度、動きを調整", "Adjust size, opacity, saturation and motion"))
                 .popover(isPresented:$showDetails,arrowEdge:.bottom) { details }
                 Spacer(minLength: 0)
                 Divider().frame(height: 16)
@@ -369,8 +382,8 @@ struct Panel: View {
                 }
                 .toggleStyle(.button)
                 .buttonStyle(.plain)
-                .accessibilityLabel("左右反転")
-                .help(model.layout.mirror ? "左右反転をオフにする" : "左右反転をオンにする")
+                .accessibilityLabel(tr("左右反転", "Mirror"))
+                .help(model.layout.mirror ? tr("左右反転をオフにする", "Turn mirroring off") : tr("左右反転をオンにする", "Turn mirroring on"))
                 Button {
                     model.layout.restoreMood()
                 } label: {
@@ -381,8 +394,8 @@ struct Panel: View {
                 .accessibilityLabel(resetLabel)
                 .help(resetLabel)
                 Menu {
-                    Picker("カメラ", selection: $model.layout.camera) {
-                        Text("自動選択").tag("")
+                    Picker(tr("カメラ", "Camera"), selection: $model.layout.camera) {
+                        Text(tr("自動選択", "Automatic")).tag("")
                         ForEach(model.cameras, id: \.uniqueID) { camera in
                             Text(camera.localizedName).tag(camera.uniqueID)
                         }
@@ -393,13 +406,13 @@ struct Panel: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .accessibilityLabel("カメラを選択")
-                .help("カメラを選択")
+                .accessibilityLabel(tr("カメラを選択", "Choose camera"))
+                .help(tr("カメラを選択", "Choose camera"))
             }
     }
     private var resetLabel: String {
-        guard let mood=model.layout.lastMood else { return "気分を選ぶと元に戻せます" }
-        return "「\(mood.rawValue)」の設定に戻す"
+        guard let mood=model.layout.lastMood else { return tr("気分を選ぶと元に戻せます", "Choose a mood to enable reset") }
+        return tr("「\(mood.title)」の設定に戻す", "Reset to \(mood.title)")
     }
     private var details: some View { AdjustmentPanel(model:model) }
 }
@@ -423,7 +436,7 @@ private struct AdjustmentPanel: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius:10))
                 .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(.black.opacity(0.1)))
-                .accessibilityLabel("映り方の見本")
+                .accessibilityLabel(tr("映り方の見本", "Preview of your appearance"))
                 .padding(.bottom, 4)
             CharacterSlider(kind: .size, value: Binding(
                 get: { model.layout.size * 100 },
@@ -437,6 +450,10 @@ private struct AdjustmentPanel: View {
                 get: { 100 - model.layout.transparency },
                 set: { model.layout.transparency = 100 - $0 }))
             CharacterSlider(kind: .color, value: $model.layout.saturation)
+            CharacterSlider(kind: .motion, value: $model.layout.motion)
+            Text(layout.fps <= 1 ? tr("約\(Int(1/layout.fps))秒に1回", "Every \(Int(1/layout.fps))s") : tr("最大\(Int(layout.fps)) fps", "Up to \(Int(layout.fps)) fps"))
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
         .font(.system(size: 13, weight: .medium))
         .fixedSize().padding(.horizontal, 14).padding(.vertical, 12)
@@ -452,7 +469,7 @@ final class VideoDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification:Notification) {
         model.changed={ [weak self] status,active in
             guard let self else {return}
-            let title = active && status == "仮想カメラ使用中" ? "\(appName) ・ 送出中" : appName
+            let title = active && status == "仮想カメラ使用中" ? tr("\(appName) ・ 送出中", "\(appName) · Live") : appName
             if self.window?.title != title { self.window?.title = title }
             let message=(active ? "1":"0")+status
             if message != self.lastMessage {
@@ -519,9 +536,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else {poll()}
     }
     func updateIcon() {
-        item.button?.image=NSImage(systemSymbolName:active ? "video.fill":"video.slash",accessibilityDescription:active ? "カメラ使用中":"カメラ停止")
+        item.button?.image=NSImage(systemSymbolName:active ? "video.fill":"video.slash",accessibilityDescription:active ? tr("カメラ使用中", "Camera on"):tr("カメラ停止", "Camera off"))
         item.button?.imagePosition = .imageLeading
-        item.button?.toolTip = "\(appName) ・ " + status + "\n会議アプリでは \(Sink.name) を選択"
+        item.button?.toolTip = "\(appName) ・ " + displayStatus(status) + tr("\n会議アプリでは \(Sink.name) を選択", "\nChoose \(Sink.name) in your meeting app")
     }
     func poll() {
         guard child==nil,!quitting,Date()>=retryAfter else {return}
@@ -584,26 +601,26 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func menuNeedsUpdate(_ menu:NSMenu) {
         menu.removeAllItems()
-        menu.addItem(withTitle:status,action:nil,keyEquivalent:"")
-        menu.items.first?.toolTip="会議アプリでは \(Sink.name) を選択"
-        menu.addItem(withTitle:"プレビューを開く",action:#selector(show),keyEquivalent:"p").target=self
+        menu.addItem(withTitle:displayStatus(status),action:nil,keyEquivalent:"")
+        menu.items.first?.toolTip=tr("会議アプリでは \(Sink.name) を選択", "Choose \(Sink.name) in your meeting app")
+        menu.addItem(withTitle:tr("プレビューを開く", "Open Preview"),action:#selector(show),keyEquivalent:"p").target=self
         #if WHITE_CAMERA
         if cameraID == nil {
-            menu.addItem(withTitle:"カメラ拡張を有効にする",action:#selector(activateCamera),keyEquivalent:"").target=self
+            menu.addItem(withTitle:tr("カメラ拡張を有効にする", "Enable Camera Extension"),action:#selector(activateCamera),keyEquivalent:"").target=self
         }
         #endif
-        let login=menu.addItem(withTitle:"ログイン時に起動",action:#selector(toggle),keyEquivalent:"")
+        let login=menu.addItem(withTitle:tr("ログイン時に起動", "Open at Login"),action:#selector(toggle),keyEquivalent:"")
         login.target=self; login.state=SMAppService.mainApp.status == .enabled ? .on:.off
         #if WHITE_CAMERA
-        menu.addItem(withTitle:"プライバシーについて",action:#selector(openPrivacy),keyEquivalent:"").target=self
+        menu.addItem(withTitle:tr("プライバシーについて", "Privacy"),action:#selector(openPrivacy),keyEquivalent:"").target=self
         #endif
         menu.addItem(.separator())
-        menu.addItem(withTitle:"\(appName)を終了",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        menu.addItem(withTitle:tr("\(appName)を終了", "Quit \(appName)"),action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
     }
     #if WHITE_CAMERA
     @objc func activateCamera() { CameraActivation.shared.activate() }
     @objc func openPrivacy() {
-        if let url=Bundle.main.url(forResource:"Privacy",withExtension:"txt") { NSWorkspace.shared.open(url) }
+        if let url=Bundle.main.url(forResource:tr("Privacy", "Privacy-en"),withExtension:"txt") { NSWorkspace.shared.open(url) }
     }
     #endif
     @objc func toggle() {
@@ -629,5 +646,27 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let delegate:NSApplicationDelegate=CommandLine.arguments.contains("--video") ? VideoDelegate() : Delegate()
         app.delegate=delegate
         withExtendedLifetime(delegate) { app.run() }
+    }
+}
+
+// The video worker uses stable messages. Translate only at the UI boundary.
+private func displayStatus(_ status: String) -> String {
+    if DisplayLanguage.japanese { return status }
+    switch status {
+    case "待機中": return "Ready"
+    case "カメラの許可待ち": return "Waiting for camera access"
+    case "システム設定でカメラを許可してください": return "Allow camera access in System Settings"
+    case "カメラが見つかりません": return "No camera found"
+    case "カメラを開けません": return "Could not open the camera"
+    case "カメラの形式が未対応です": return "Unsupported camera format"
+    case "カメラを開始できません": return "Could not start the camera"
+    case Sink.name + " に接続できません": return "Could not connect to \(Sink.name)"
+    case "仮想カメラ使用中": return "Virtual camera in use"
+    case "プレビュー中": return "Previewing"
+    case Sink.waiting: return "Waiting for \(Sink.name) extension approval"
+    case "プレビュー中 ・ " + Sink.waiting: return "Previewing · \(displayStatus(Sink.waiting))"
+    case "映像処理を開始できません": return "Could not start video processing"
+    case "カメラを確認中": return "Checking camera"
+    default: return status
     }
 }

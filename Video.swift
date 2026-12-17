@@ -5,8 +5,29 @@ import CoreImage
 import Metal
 import IOSurface
 
+enum DisplayLanguage {
+    static func isJapanese(_ tag: String?) -> Bool {
+        tag?.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first == "ja"
+    }
+    static let japanese = isJapanese(Locale.preferredLanguages.first)
+}
+
+func tr(_ ja: String, _ en: String) -> String {
+    DisplayLanguage.japanese ? ja : en
+}
+
 enum Mood: String, CaseIterable, Codable {
     case normal = "まあ ふつうに", small = "ちょこん", cool = "すーん", quiet = "けはいをけせ"
+    // Keep the original raw values for saved layouts.
+    var title: String {
+        if DisplayLanguage.japanese { return rawValue }
+        switch self {
+        case .normal: return "As usual"
+        case .small: return "Tucked away"
+        case .cool: return "Low profile"
+        case .quiet: return "Barely there"
+        }
+    }
     var values: (x: Double, size: Double, saturation: Double, transparency: Double) {
         switch self {
         case .normal: (0.69,  0.624, 80, 10)
@@ -17,6 +38,10 @@ enum Mood: String, CaseIterable, Codable {
     }
     var hint: String {
         let v=values
+        if !DisplayLanguage.japanese {
+            let location = self == .normal ? "Bottom right, closer to center" : "Bottom right"
+            return "\(location), size \((v.size*100).formatted(.number.precision(.fractionLength(0...1))))%, saturation \(Int(v.saturation))%, opacity \(Int(100-v.transparency))%"
+        }
         let position = self == .normal ? "右下、少し中央寄り" : "右下"
         return "\(position)、サイズ\((v.size*100).formatted(.number.precision(.fractionLength(0...1))))%、彩度\(Int(v.saturation))%、不透明度\(Int(100-v.transparency))%"
     }
@@ -26,6 +51,17 @@ struct Layout: Codable, Equatable {
     var size = 0.55, x = 0.5, y = 0.725
     var mirror = false
     var camera = ""
+    static let rates: [Double] = [0.1, 0.2, 0.5, 1, 5, 15, 30]
+    private(set) var motionStep: Int? = nil
+    var motion: Double {
+        get { Double(motionStep.flatMap { Self.rates.indices.contains($0) ? $0 : nil } ?? (Self.rates.count-1)) }
+        set {
+            guard newValue.isFinite else { return }
+            let step = Int(max(0,min(Double(Self.rates.count-1),newValue.rounded())))
+            motionStep = step == Self.rates.count-1 ? nil : step
+        }
+    }
+    var fps: Double { Self.rates[Int(motion)] }
     // Older saved layouts have no transparency field.
     private(set) var transparencyPercent: Int? = nil
     var transparency: Double {
@@ -50,6 +86,7 @@ struct Layout: Codable, Equatable {
     }
     mutating func apply(_ mood: Mood) {
         lastMood = mood
+        motionStep = nil
         let v=mood.values
         size=v.size
         move(v.x,1-v.size/2)
@@ -92,7 +129,7 @@ struct Layout: Codable, Equatable {
 final class Sink {
     #if WHITE_CAMERA
     static let uid = "63A24F27-A5DF-4F4F-91B7-AA2D0D3323E3"
-    static let name = "kehai"
+    static let name = "kehai wo kese"
     #else
     static let uid = "7626645E-4425-469E-9D8B-97E0FA59AC75"
     static let name = "OBS Virtual Camera"
@@ -197,10 +234,11 @@ final class Sink {
 // Limit preview-only work before Vision. Never pair an old mask with a new frame.
 struct PreviewCadence {
     private var last: Double?
-    mutating func accepts(_ pts: Double, previewOnly: Bool) -> Bool {
-        guard previewOnly, pts.isFinite else { last=nil; return true }
+    mutating func accepts(_ pts: Double, previewOnly: Bool, fps: Double = 30) -> Bool {
+        let rate = previewOnly ? min(15, fps) : fps
+        guard rate < 30, pts.isFinite else { last=nil; return true }
         // Allow camera clock jitter, including 29.97 fps inputs.
-        if let last, pts >= last, pts-last < 1.0/15 - 0.003 { return false }
+        if let last, pts >= last, pts-last < 1.0/rate - 0.003 { return false }
         last=pts
         return true
     }
@@ -277,6 +315,10 @@ final class Renderer {
         let limit=[kCVPixelBufferPoolAllocationThresholdKey as String:4] as CFDictionary
         guard let pool,CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil,pool,limit,&out)==0,let out else { return nil }
         context.render(image,to:out,bounds:canvas,colorSpace:CGColorSpaceCreateDeviceRGB())
+        return timedFrame(out)
+    }
+    // Reuse only a finished composite. Every transmitted sample needs a fresh timestamp.
+    func timedFrame(_ out: CVPixelBuffer) -> CMSampleBuffer? {
         if description==nil { CMVideoFormatDescriptionCreateForImageBuffer(allocator:nil,imageBuffer:out,formatDescriptionOut:&description) }
         guard let description else { return nil }
         var timing=CMSampleTimingInfo(duration:CMTime(value:1,timescale:30),presentationTimeStamp:CMClockGetTime(CMClockGetHostTimeClock()),decodeTimeStamp:.invalid)
