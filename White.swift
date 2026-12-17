@@ -466,6 +466,11 @@ final class VideoDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window:NSWindow?
     var idle: DispatchWorkItem?
     var lastMessage=""
+    private var quitMonitor: Any?
+    static func isQuitKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift, .function])
+        return event.type == .keyDown && flags == .command && event.charactersIgnoringModifiers?.lowercased() == "q"
+    }
     func applicationDidFinishLaunching(_ notification:Notification) {
         model.changed={ [weak self] status,active in
             guard let self else {return}
@@ -485,6 +490,13 @@ final class VideoDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.idle=job
                 DispatchQueue.main.asyncAfter(deadline:.now()+2,execute:job)
             }
+        }
+        // The status item lives in the parent. Ask it to quit, so polling
+        // cannot restart the worker while a meeting app is still connected.
+        quitMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard self?.window?.isKeyWindow == true, Self.isQuitKey(event) else { return event }
+            if !event.isARepeat { print("quit"); fflush(stdout) }
+            return nil
         }
         model.start()
         if CommandLine.arguments.contains("--preview") {show()}
@@ -510,7 +522,10 @@ final class VideoDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowWillClose(_ notification:Notification) {
         model.showing=false; window=nil; model.capture.releasePreview(); model.refresh()
     }
-    func applicationWillTerminate(_ notification:Notification) { model.capture.work.sync { model.capture.stop() } }
+    func applicationWillTerminate(_ notification:Notification) {
+        if let quitMonitor { NSEvent.removeMonitor(quitMonitor) }
+        model.capture.work.sync { model.capture.stop() }
+    }
 }
 
 // Keep the resident menu independent of Vision, Metal and the preview window.
@@ -589,9 +604,13 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     while let end=data.firstIndex(of:10) {
                         let line=String(decoding:data[..<end],as:UTF8.self)
                         data.removeSubrange(...end)
-                        guard line.first=="0" || line.first=="1" else {continue}
+                        guard line == "quit" || line.first=="0" || line.first=="1" else {continue}
                         DispatchQueue.main.async { [weak self] in
                             guard let self,self.child===process else {return}
+                            if line == "quit" {
+                                NSApp.terminate(nil)
+                                return
+                            }
                             self.active=line.first=="1"; self.status=String(line.dropFirst()); self.updateIcon()
                         }
                     }

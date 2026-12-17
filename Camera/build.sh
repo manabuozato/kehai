@@ -37,8 +37,8 @@ cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIconFile -string kehai.icns "$app/Contents/Info.plist"
 sed "s/TEAMID/$team/g" Camera/Info.plist > "$plugin/Contents/Info.plist"
 # UI-only release. Keep the installed camera extension on its own version.
-plutil -replace CFBundleVersion -string 31 "$app/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string 0.9.9 "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string 32 "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.9.10 "$app/Contents/Info.plist"
 plutil -insert CFBundleDevelopmentRegion -string en "$app/Contents/Info.plist"
 for key in CFBundleName CFBundleExecutable; do
   plutil -replace "$key" -string "kehai wo kese" "$app/Contents/Info.plist"
