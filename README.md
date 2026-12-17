@@ -23,7 +23,7 @@ Appleシリコン搭載のMac、macOS 15以降。OBSやアカウント登録は�
 2. システム設定の「一般」→「ログイン項目と機能拡張」→「カメラ機能拡張」でkehai wo keseをオンにします。管理対象のMacでは管理者の承認が必要な場合があります。
 3. 気分を選び、カメラの使用を許可します。Zoomのビデオ設定で「kehai wo kese」を選び、背景やぼかしをオフにします。会議前に映像を確認してください。
 
-ベータ版0.9.10では、気分の選択画面かプレビューを手前にして ⌘Q を押すと、メニューバーの常駐部分も終了します。赤い閉じるボタンはウインドウだけを閉じます。
+ベータ版0.9.11では、気分の選択画面かプレビューを手前にして ⌘Q を押すと、メニューバーの常駐部分も終了します。赤い閉じるボタンはウインドウだけを閉じます。
 
 プレビューを閉じても会議中は映像が続きます。「けはいをけせ」でもカメラは動いています。映像を送らないときは会議側でビデオをオフにしてください。映像処理はMac内で行い、kehai wo keseは映像を保存・外部送信しません。[設定と診断ログについて](Camera/Privacy.txt)
 
@@ -39,7 +39,9 @@ bash Camera/build.sh check
 
 アプリと拡張をコンパイルし、拡張・描画のテストとバンドルの署名検証を行います。checkの出力は構造確認専用です。インストールや配布には使えません。
 
-- White.swift はメニューバーと気分の選択画面、Capture.swift と Video.swift はカメラ入力と人物の合成を担当します。
+- White.swift はメニューバーとアプリの起動・終了、Panel.swift は気分の選択と調整画面を担当します。
+- Layout.swift は配置と設定、Localization.swift は日英の表示処理を担当します。
+- Capture.swift と Video.swift はカメラ入力と人物の合成を担当します。
 - Camera/main.swift はCore Media I/O Camera Extension、Camera/Activation.swift は拡張の有効化を担当します。Whiteは開発時の旧名です。
 - 独自の署名版を作る場合はホスト、拡張、App Group、署名要件の識別子を自分のチーム用に揃えてください。旧識別子は `git grep -n jp.manabuozato` で探せます。公式版との衝突を避けるため、仮想デバイスの識別子も変更してください。
 - Camera/build.sh の release は、Developer ID Application証明書、自分のホスト用プロビジョニングプロファイルとSystem Extension権限が必要です。WHITE_TEAM、WHITE_IDENTITY、WHITE_PROFILEをローカルに設定し、必要に応じてWHITE_KEYCHAINを指定します。外部配布前に別途[Appleの公証](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)とチケットの添付を行ってください。

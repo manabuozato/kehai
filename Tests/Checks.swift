@@ -2,7 +2,31 @@ import AVFoundation
 import CoreImage
 import CoreMediaIO
 @main struct Checks {
+ static func checkLabels() {
+    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
+    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
+    precondition(DisplayLanguage.isJapanese("JA_jp"))
+    precondition(!DisplayLanguage.isJapanese("en-JP"))
+    let japanese = DisplayLanguage.japanese
+    let titles = japanese
+        ? ["まあ ふつうに","ちょこん","すーん","けはいをけせ"]
+        : ["As usual","Tucked away","Low profile","Barely there"]
+    precondition(Mood.allCases.map(\.title) == titles)
+    let speeds = japanese
+        ? ["約10秒に1回","約5秒に1回","約2秒に1回","約1秒に1回","最大5 fps","最大15 fps","最大30 fps"]
+        : ["Every 10s","Every 5s","Every 2s","Every 1s","Up to 5 fps","Up to 15 fps","Up to 30 fps"]
+    precondition(Layout.rates.map(motionLabel) == speeds)
+    precondition(displayStatus("待機中") == (japanese ? "待機中" : "Ready"))
+    precondition(displayStatus("プレビュー中 ・ " + Sink.waiting) == (japanese
+        ? "プレビュー中 ・ " + Sink.waiting
+        : "Previewing · Waiting for \(Sink.name) extension approval"))
+    precondition(displayStatus("unknown") == "unknown")
+    print("PASS labels, motion rates and camera status", japanese ? "ja" : "en")
+ }
+
+
  static func main() throws {
+    checkLabels()
     var cadence=PreviewCadence()
     for rate in [15.0,29.97,30.0,60.0] {
         cadence=PreviewCadence()
@@ -110,17 +134,9 @@ import CoreMediaIO
     print("PASS seven motion rates, preview limits, persistence, restore and fresh timestamps")
     var moodLayout=Layout(size:0.55,x:0.725,y:0.725,mirror:true,camera:"test")
     moodLayout.saturation=72
-    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
-    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map(\.rawValue)==["まあ ふつうに","ちょこん","すーん","けはいをけせ"])
-    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
-    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map { 100-$0.values.transparency } == [90,70,60,25])
-    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
-    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map { $0.values.saturation } == [80,70,50,0])
-    precondition(DisplayLanguage.isJapanese("ja-JP") && DisplayLanguage.isJapanese("ja"))
-    precondition(!DisplayLanguage.isJapanese("fr-FR") && !DisplayLanguage.isJapanese(nil))
     precondition(Mood.allCases.map { $0.values.size } == [0.624,0.576,0.384,0.24])
     precondition(Mood.allCases.allSatisfy { $0.values.x>0.5 })
     precondition(Mood.normal.values.x < Mood.small.values.x)
