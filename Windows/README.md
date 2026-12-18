@@ -1,8 +1,8 @@
 # Kehai wo kese for Windows 11
 
-ソースコードの検証版です。署名済みのWindowsインストーラーはまだありません。公式サイトのDMGはMac用です。
+[Windows 11 開発者向けプレビュー 0.3.1](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.1) は未署名です。管理者権限が必要です。公式サイトのDMGはMac用です。
 
-This is a source preview for Windows 11 on x64 and Arm64. There is no signed Windows download yet. The Mac download cannot install this version.
+The [unsigned MSI preview](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.1) requires administrator approval. Use an isolated test environment. The Arm64 upgrade and synthetic camera test passed in a Windows 11 VM. x64 has only been built and inspected.
 
 Choose a mood to start the virtual camera. Select kehai wo kese in your meeting app. Click or drag to position yourself on a white background. Scroll to resize. The preview can be closed during a call. Quit from the notification area.
 

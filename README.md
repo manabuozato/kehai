@@ -1,6 +1,6 @@
 # kehai wo kese
 
-[Windows 11 source preview](Windows/README.md) · Windows版はソースのみ公開しています。配布用の署名はまだありません。
+[Windows 11 未署名の開発者向けプレビュー](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.1) · [Windows build and test instructions](Windows/README.md)
 
 A virtual camera for Mac that keeps you small on the other person’s screen. [Download the free beta](https://kehaiwokese.app/#release). The app and website use Japanese when it is your first language preference and English otherwise.
 
