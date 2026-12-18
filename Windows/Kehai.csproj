@@ -11,6 +11,7 @@
     <Company>Manabu Ozato</Company>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Version>0.2.0-alpha</Version>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>

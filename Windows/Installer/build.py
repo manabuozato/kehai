@@ -104,7 +104,11 @@ def build(arch):
         call('msiextract','-C',tmp,msi.name)
         unpacked=Path(tmp)/NAME
         for p in files:
-            if (unpacked/p.relative_to(source)).read_bytes()!=p.read_bytes():
+            payload=(unpacked/p.relative_to(source)).read_bytes()
+            root=str(Path.home())+'/'
+            if any(root.encode(enc) in payload for enc in ('utf-8','utf-16le')):
+                raise ValueError(f'Local home path in {p.name}')
+            if payload!=p.read_bytes():
                 raise ValueError(p)
     print('Verified',len(files),'files, camera registration and installer tables')
     print(hashlib.sha256(msi.read_bytes()).hexdigest(),msi)
