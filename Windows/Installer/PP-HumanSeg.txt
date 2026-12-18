@@ -1,0 +1,5 @@
+PP-HumanSeg (PaddleSeg, distributed by OpenCV Zoo)
+Unmodified human_segmentation_pphumanseg_2023mar.onnx, packaged as Models/pphumanseg.onnx
+https://github.com/opencv/opencv_zoo/tree/main/models/human_segmentation_pphumanseg
+Apache License 2.0. See Apache-2.0.txt in this directory.
+SHA-256 552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24

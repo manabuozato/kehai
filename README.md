@@ -1,25 +1,23 @@
 # kehai wo kese
 
-[Windows 11 未署名の開発者向けプレビュー](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.2) · [Windows build and test instructions](Windows/README.md)
+[Windows 11 開発者向けプレビュー 0.3.8（未署名）](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.8) · [Windows build and test instructions](Windows/README.md)
 
-A virtual camera for Mac that keeps you small on the other person’s screen. [Download the free beta](https://kehaiwokese.app/#release). The app and website use Japanese when it is your first language preference and English otherwise.
+A virtual camera for Mac and Windows 11 that keeps you small on the other person’s screen. [Download the Mac beta or Windows preview](https://kehaiwokese.app/#release). The app and website use Japanese when it is your first language preference and English otherwise.
 
 <img src="Assets/kehaiCharacter.png" align="right" width="96" alt="真顔のkehai wo kese">
 
 相手の画面に、どでかく映りたくない！
 
-Web会議で、自分を白い画面のすみに小さく映すMac用の仮想カメラです。
+Web会議で、自分を白い画面のすみに小さく映すMacとWindows 11用の仮想カメラです。
 「まあ ふつうに」「ちょこん」「すーん」「けはいをけせ」から選んで、位置や大きさ、濃さ、色の鮮やかさを調整できます。
 
 [公式サイトで試す・無料ベータ版を入手](https://kehaiwokese.app/#release)　[不具合を報告する](https://github.com/manabuozato/kehai/issues)
 
 「詳細」の「たまに」から「ぬるぬる」まで、人物の動きは約10秒に1回から最大30fpsまで調整できます。
 
-## Zoomで使う
+## MacでZoomを使う
 
 Appleシリコン搭載のMac、macOS 15以降。OBSやアカウント登録は不要です。
-
-旧版のkehaiを終了してから新版を開いてください。設定は引き継がれます。
 
 1. 公式サイトのDMGを開き、kehai wo keseを「アプリケーション」にドラッグします。DMGを取り出し、コピーしたkehai wo keseを起動します。
 2. システム設定の「一般」→「ログイン項目と機能拡張」→「カメラ機能拡張」でkehai wo keseをオンにします。管理対象のMacでは管理者の承認が必要な場合があります。

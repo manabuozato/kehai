@@ -1,12 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=0.3.2
+version=0.3.8
 flag=-DKEHAI_MSI
 b="$PWD/build/windows"
 dest=$(mktemp -d "$b/release.XXXXXX")
 echo "$dest"
-test -f Windows/Models/mediapipe_selfie.onnx && test -f Windows/Models/mediapipe_selfie.data || exit 1
+echo '552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24  Windows/Models/pphumanseg.onnx' | shasum -a 256 -c -
 export DOTNET_ROOT="$PWD/build/windows/sdk" DOTNET_CLI_HOME="$PWD/build/windows/home" NUGET_PACKAGES="$PWD/build/windows/packages" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 export PATH="$DOTNET_ROOT:$PATH"
 cd Windows
@@ -16,7 +16,7 @@ for rid in win-arm64 win-x64; do
  dotnet publish Kehai.csproj -p:Version="$version" -c Release -r "$rid" --self-contained true -o "$dest/$rid"
  mkdir -p "$dest/$rid/Notices"
  cp ../LICENSE "$dest/$rid/Notices/Kehai-LICENSE.txt"
- cp Installer/Apache-2.0.txt "$dest/$rid/Notices/"
+ cp Installer/Apache-2.0.txt Installer/PP-HumanSeg.txt "$dest/$rid/Notices/"
  cp "$b"/packages/microsoft.ml.onnxruntime/1.30.0/{LICENSE,ThirdPartyNotices.txt} "$dest/$rid/Notices/"
  cp "$b"/packages/microsoft.netcore.app.runtime."$rid"/10.0.16/LICENSE.TXT "$dest/$rid/Notices/dotnet-license.txt"
  cp "$b"/packages/microsoft.netcore.app.runtime."$rid"/10.0.16/THIRD-PARTY-NOTICES.TXT "$dest/$rid/Notices/dotnet-notices.txt"

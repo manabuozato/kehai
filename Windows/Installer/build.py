@@ -22,6 +22,12 @@ def build(arch):
     source = ROOT / ('win-'+arch)
     files = sorted(p for p in source.rglob('*') if p.is_file()
                    and p.suffix.lower() not in {'.pdb','.lib'} and p.name!='Readme.md')
+    models = [p for p in files if p.parent == source/'Models']
+    if models != [source/'Models'/'pphumanseg.onnx'] or models[0].read_bytes() != (Path(__file__).resolve().parents[1]/'Models'/'pphumanseg.onnx').read_bytes():
+        raise ValueError('Wrong model payload')
+    for notice in ('Apache-2.0.txt','PP-HumanSeg.txt'):
+        if source/'Notices'/notice not in files:
+            raise ValueError('Missing model notice: '+notice)
     exe = source / 'kehai wo kese.exe'
     dll = source / 'KehaiSource.dll'
     for p in (exe,dll,source/'onnxruntime.dll'):

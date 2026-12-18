@@ -163,7 +163,20 @@ struct Source final: IMFMediaSourceEx, IMFSampleAllocatorControl, IMFGetService,
     bool closed=false,announced=false;
     MF_STREAM_STATE state=MF_STREAM_STATE_STOPPED;
     Channel channel;
+    // One clock for the pipe and the camera. Anchor to the intended deadline,
+    // not the time Windows happened to resume the preceding request.
     LONGLONG last=0;
+    HANDLE tick=nullptr;
+    void pace(){
+        LONGLONG now=MFGetSystemTime();
+        if(!last || now<last-duration || now>=last+2*duration){last=now;return;}
+        last+=duration;
+        LARGE_INTEGER due;due.QuadPart=now-last;
+        if(due.QuadPart>=0)return;
+        if(tick && SetWaitableTimer(tick,&due,0,nullptr,nullptr,FALSE)){
+            WaitForSingleObject(tick,60);
+        }else Sleep((DWORD)(-due.QuadPart/10000));
+    }
     struct Stream final: IMFMediaStream2 {
         Source* parent;
         EVENTS
@@ -222,22 +235,23 @@ struct Source final: IMFMediaSourceEx, IMFSampleAllocatorControl, IMFGetService,
         Ref<IMFSample> sample;Ref<IMFMediaBuffer> buffer;
         TRY(MFCreateSample(&sample.p));TRY(MFCreateMemoryBuffer(bytes,&buffer.p));
         BYTE* frame=nullptr;TRY(buffer->Lock(&frame,nullptr,nullptr));
+        pace();
         if(!channel.receive(frame)){
             // Studio-range NV12 white, including any partially received frame.
             for(DWORD i=0;i<bytes;i++)frame[i]=i<W*H?235:128;
         }
         TRY(buffer->Unlock());TRY(buffer->SetCurrentLength(bytes));TRY(sample->AddBuffer(buffer.p));
         auto now=MFGetSystemTime();
-        if(last && now<last+duration)Sleep((DWORD)((last+duration-now)/10000));
-        now=MFGetSystemTime();last=now;
         TRY(sample->SetSampleTime(now));TRY(sample->SetSampleDuration(duration));
         if(token)TRY(sample->SetUnknown(MFSampleExtension_Token,token));
         return stream.events->QueueEventParamUnk(MEMediaSample,GUID_NULL,S_OK,sample.p);
     }
-    ~Source(){if(queue)MFUnlockWorkQueue(queue);}
+    ~Source(){if(tick)CloseHandle(tick);if(queue)MFUnlockWorkQueue(queue);}
     HRESULT init(IMFAttributes* config){
         stream.parent=this;
         TRY(channel.init(config));
+        tick=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_MODIFY_STATE|SYNCHRONIZE);
         TRY(MFAllocateSerialWorkQueue(MFASYNC_CALLBACK_QUEUE_MULTITHREADED,&queue));
         TRY(MFCreateEventQueue(&events.p));TRY(MFCreateEventQueue(&stream.events.p));
         TRY(MFCreateAttributes(&attrs.p,8));TRY(config->CopyAllItems(attrs.p));

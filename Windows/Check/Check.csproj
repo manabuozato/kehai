@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><OutputType>Exe</OutputType></PropertyGroup>
-<ItemGroup><Compile Include="../Renderer.cs"/><Compile Include="../Frames.cs"/><PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0"/><Content Include="../Models/mediapipe_selfie.*" Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
+<ItemGroup><Compile Include="../Presence.cs"/><Compile Include="../CaptureRate.cs"/><Compile Include="../Pose.cs"/><Compile Include="../Renderer.cs"/><Compile Include="../Frames.cs"/><PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0"/><Content Include="../Models/pphumanseg.onnx" Link="Models/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
 </Project>

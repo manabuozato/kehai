@@ -42,12 +42,17 @@ sealed class MainWindow : Form
     Camera? camera;
     VirtualCamera? output;
     readonly NotifyIcon tray=new(){ Icon=SystemIcons.Application,Text="kehai wo kese" };
-    bool quitting,starting;
+    bool quitting,starting,protectedStop;
     int? registrationError;
     volatile bool draw;
     MediaFrameSourceGroup? current;
-    async void RestoreWindow(){Show();WindowState=FormWindowState.Normal;Activate();await Switch();}
+    async void RestoreWindow(){if(closing || protectedStop)return;Show();WindowState=FormWindowState.Normal;Activate();await Switch();}
     void ShowStatus(){
+        if(protectedStop){
+            tray.Icon=SystemIcons.Application;
+            tray.Text=T("撮影停止中 ・ 白画面を表示","Camera off · Showing white");
+            return;
+        }
         var active=camera!=null;
         var text=active?T("カメラ使用中","Camera on"):T("待機中","Ready");
         if(output?.Connected==true)text+=T(" ・ 仮想カメラ使用中"," · Virtual camera in use");
@@ -65,7 +70,7 @@ sealed class MainWindow : Form
         if(output!=null||starting||closing)return;
         starting=true;
         var candidate=new VirtualCamera(Demand,ex=>BeginInvoke((Action)(async ()=>{
-            if(closing)return;
+            if(closing || protectedStop)return;
             registrationError=ex.HResult;
             var old=output;output=null;
             if(old!=null)await old.DisposeAsync();
@@ -141,8 +146,31 @@ sealed class MainWindow : Form
             if(preview.Visible)await Switch();
         };
         var menu=new ContextMenuStrip();
-        menu.Items.Add(T("開く","Open"),null,(_,_)=>RestoreWindow());
-        menu.Items.Add(T("終了","Quit"),null,(_,_)=>{quitting=true;Close();});
+        var open=menu.Items.Add(T("開く","Open"),null,(_,_)=>RestoreWindow());
+        var quit=menu.Items.Add(T("終了","Quit"));
+        quit.Click+=async(_,_)=>{
+            if(closing || quitting)return;
+            // Never enter FormClosing while streaming. A transient pipe loss
+            // must not terminate the session while Zoom still has its preview.
+            if(output is {} active && (active.Connected || active.RecentlyActive)){
+                protectedStop=true;
+                active.Protect();
+                open.Enabled=false;
+                Hide();
+                await Switch();
+                if(!closing)tray.ShowBalloonTip(5000,"kehai wo kese",
+                    T("撮影を止めました。ビデオを閉じてから、もう一度「終了」を選んでください。",
+                      "Camera off. Close video in your meeting app, then choose Quit again."),ToolTipIcon.Info);
+                return;
+            }
+            quitting=true;Close();
+        };
+        menu.Opening+=(_,_)=>{
+            if(!protectedStop)return;
+            bool busy=output is {} v && (v.Connected || v.RecentlyActive);
+            quit.Enabled=!busy;
+            quit.Text=busy?T("白画面を表示中 ・ ビデオを閉じてください","Showing white · Close video first"):T("終了","Quit");
+        };
         tray.ContextMenuStrip=menu;
         tray.DoubleClick+=(_,_)=>RestoreWindow();
         Choose();
@@ -162,10 +190,18 @@ sealed class MainWindow : Form
             if(!quitting&&output!=null&&e.CloseReason==CloseReason.UserClosing){
                 Hide();await Switch();return;
             }
-            closing=true;tray.Visible=false;
+            closing=true;
+            output?.Protect();
+            Hide();
+            menu.Enabled=false;
             while(starting)await Task.Delay(40);
             await Task.Yield();await Switch();
-            if(output!=null)await output.DisposeAsync();
+            if(output!=null){
+                tray.Text=T("撮影停止中 ・ 仮想カメラの使用が終わるまで白画面を表示","Camera off · Showing white until the virtual camera is released");
+                if(output.Connected)tray.ShowBalloonTip(4000,"kehai wo kese",tray.Text,ToolTipIcon.Info);
+                await output.DisposeAsync();
+            }
+            tray.Visible=false;
             tray.Dispose();
             try{Directory.CreateDirectory(Folder);File.WriteAllText(FileName+".tmp",JsonSerializer.Serialize(pose));File.Move(FileName+".tmp",FileName,true);}catch(IOException){}catch(UnauthorizedAccessException){}
             Array.Clear(pending);bitmap.Dispose();done=true;Close();
@@ -200,21 +236,23 @@ sealed class MainWindow : Form
     async Task Switch(){
         await switching.WaitAsync();
         try {
-            draw=!closing && preview.Visible && WindowState!=FormWindowState.Minimized;
-            bool need=!closing && (draw || output?.Connected==true);
+            draw=!closing && !protectedStop && preview.Visible && WindowState!=FormWindowState.Minimized;
+            bool need=!closing && !protectedStop && (draw || output?.Connected==true);
             if(camera!=null && need && ReferenceEquals(current,inputs.SelectedItem)){ShowStatus();return;}
             int id=Interlocked.Increment(ref generation);
             preview.Image=null;subject=Kehai.Bounds.Full;
             output?.Clear();
             if(camera!=null){await camera.DisposeAsync();camera=null;current=null;output?.Clear();}
             ShowStatus();
-            if(!need||closing)return;
+            if(!need||closing||protectedStop)return;
             if(inputs.SelectedItem is not MediaFrameSourceGroup group){message.Text=T("カメラが見つかりません","No camera found");return;}
             message.Text=T("カメラを準備中","Starting camera");
             current=group;
             camera=new Camera(()=>pose,(bytes,b)=>{
                 if(id!=Volatile.Read(ref generation))return;
-                output?.Publish(bytes,Pose.Rates[pose.Rate]);
+                // A close-up can also span the full bounds. Clear only a blank image.
+                if(b==Kehai.Bounds.Full && bytes.AsSpan().IndexOfAnyExcept((byte)255)<0)output?.Clear();
+                else output?.Publish(bytes,Pose.Rates[pose.Rate]);
                 if(!draw)return;
                 if(Interlocked.Exchange(ref queued,1)!=0)return;
                 Buffer.BlockCopy(bytes,0,pending,0,bytes.Length);

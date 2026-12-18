@@ -10,13 +10,13 @@
     <Product>Kehai wo kese</Product>
     <Company>Manabu Ozato</Company>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <Version>0.2.0-alpha</Version>
+    <Version>0.3.8</Version>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Check/**/*.cs"/>
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
-    <Content Include="Models/mediapipe_selfie.*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Models/pphumanseg.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

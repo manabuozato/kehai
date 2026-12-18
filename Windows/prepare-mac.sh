@@ -21,7 +21,6 @@ sdk_package() {
 sdk_package '' f8787b2f6678164ae789bdca6247e696c2a0f529a39ceb969d6ef3d69a987131 'c/Include/10.0.26100.0/um/*'
 sdk_package .arm64 bae2af84725fb943385712a8a3e160d25be4ef0fdf7e5cccbd56c1daed7e36bf 'c/um/arm64/*'
 sdk_package .x64 dba411916afdd47c99fecdf7d5558df7679d291dc338746590ae9adf5fd0511b 'c/um/x64/*'
-fetch "$b/model.zip" e37ba47ad6b44f7aaa98c408303aedb3833ad635c6f779a1720aff1c1ba576fa https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/mediapipe_selfie/releases/v0.69.0/mediapipe_selfie-onnx-float.zip
-unzip -jo "$b/model.zip" '*/mediapipe_selfie_onnx/mediapipe_selfie.*' -d Windows/Models
+fetch Windows/Models/pphumanseg.onnx 552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24 https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx
 python3 -m pip install --no-deps --only-binary=:all: --target "$b/cross" ziglang==0.14.1
 python3 -m pip install --no-deps --only-binary=:all: --target "$b/analysis-tools" pefile==2024.8.26
