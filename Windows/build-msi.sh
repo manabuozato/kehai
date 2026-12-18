@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=0.3.1
+version=0.3.2
 flag=-DKEHAI_MSI
 b="$PWD/build/windows"
 dest=$(mktemp -d "$b/release.XXXXXX")
@@ -16,7 +16,7 @@ for rid in win-arm64 win-x64; do
  dotnet publish Kehai.csproj -p:Version="$version" -c Release -r "$rid" --self-contained true -o "$dest/$rid"
  mkdir -p "$dest/$rid/Notices"
  cp ../LICENSE "$dest/$rid/Notices/Kehai-LICENSE.txt"
- cp ../Assets/NOTICE.md Installer/Apache-2.0.txt "$dest/$rid/Notices/"
+ cp Installer/Apache-2.0.txt "$dest/$rid/Notices/"
  cp "$b"/packages/microsoft.ml.onnxruntime/1.30.0/{LICENSE,ThirdPartyNotices.txt} "$dest/$rid/Notices/"
  cp "$b"/packages/microsoft.netcore.app.runtime."$rid"/10.0.16/LICENSE.TXT "$dest/$rid/Notices/dotnet-license.txt"
  cp "$b"/packages/microsoft.netcore.app.runtime."$rid"/10.0.16/THIRD-PARTY-NOTICES.TXT "$dest/$rid/Notices/dotnet-notices.txt"

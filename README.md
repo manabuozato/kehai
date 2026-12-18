@@ -1,6 +1,6 @@
 # kehai wo kese
 
-[Windows 11 未署名の開発者向けプレビュー](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.1) · [Windows build and test instructions](Windows/README.md)
+[Windows 11 未署名の開発者向けプレビュー](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.2) · [Windows build and test instructions](Windows/README.md)
 
 A virtual camera for Mac that keeps you small on the other person’s screen. [Download the free beta](https://kehaiwokese.app/#release). The app and website use Japanese when it is your first language preference and English otherwise.
 
@@ -57,4 +57,4 @@ bash Camera/build.sh check
 
 ## Code signing policy
 
-Windows builds are currently unsigned and for testing only. No signing service has approved this project yet. [Windows build, privacy and review policy](Windows/README.md#code-signing-policy).
+Windows builds are currently unsigned and for testing only. No signing service has approved this project yet. [Code signing policy](Windows/README.md#code-signing-policy).

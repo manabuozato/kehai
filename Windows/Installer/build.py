@@ -105,6 +105,9 @@ def build(arch):
         unpacked=Path(tmp)/NAME
         for p in files:
             payload=(unpacked/p.relative_to(source)).read_bytes()
+            if p.name.lower() in {'kehaicharacter.png','kehai.icns'} or (
+                    p.name == 'kehai wo kese.dll' and b'character.png' in payload):
+                raise ValueError('Unexpected branding resource in Windows build')
             root=str(Path.home())+'/'
             if any(root.encode(enc) in payload for enc in ('utf-8','utf-16le')):
                 raise ValueError(f'Local home path in {p.name}')

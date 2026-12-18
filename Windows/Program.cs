@@ -92,8 +92,6 @@ sealed class MainWindow : Form
         Controls.AddRange([preview,moods,details,bar,message]);
         moods.ColumnStyles.Add(new(SizeType.Percent,50));moods.ColumnStyles.Add(new(SizeType.Percent,50));
         moods.RowStyles.Add(new(SizeType.Percent,50));moods.RowStyles.Add(new(SizeType.Percent,50));
-        using var stream=typeof(MainWindow).Assembly.GetManifestResourceStream("character.png")!;
-        using var character=Image.FromStream(stream);
         string[] names=Japanese?["まあ ふつうに","ちょこん","すーん","けはいをけせ"]:["As usual","Tucked away","Low profile","Barely there"];
         for(int i=0;i<4;i++){
             int idx=i;
@@ -104,9 +102,10 @@ sealed class MainWindow : Form
             int side=(int)(240*p.Size);
             var icon=new Bitmap(side,side);
             using(var g=Graphics.FromImage(icon)){
-                using var attr=new ImageAttributes();
-                attr.SetColorMatrix(new ColorMatrix {Matrix33=p.Opacity/100f});
-                g.DrawImage(character,new Rectangle(0,0,side,side),0,0,character.Width,character.Height,GraphicsUnit.Pixel,attr);
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using var ink=new SolidBrush(Color.FromArgb(255*p.Opacity/100,66,76,90));
+                g.FillEllipse(ink,side*.30f,side*.04f,side*.40f,side*.40f);
+                g.FillEllipse(ink,side*.09f,side*.48f,side*.82f,side*1.04f);
             }
             button.Image=icon;button.ImageAlign=ContentAlignment.BottomRight;
             if(i==0) button.Padding=new Padding(12,12,45,0);

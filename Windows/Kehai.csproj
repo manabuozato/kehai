@@ -18,6 +18,5 @@
     <Compile Remove="Check/**/*.cs"/>
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.30.0" />
     <Content Include="Models/mediapipe_selfie.*" CopyToOutputDirectory="PreserveNewest" />
-    <EmbeddedResource Include="../Assets/kehaiCharacter.png" LogicalName="character.png" />
   </ItemGroup>
 </Project>

@@ -1,8 +1,8 @@
 # Kehai wo kese for Windows 11
 
-[Windows 11 開発者向けプレビュー 0.3.1](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.1) は未署名です。管理者権限が必要です。公式サイトのDMGはMac用です。
+[Windows 11 開発者向けプレビュー 0.3.2](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.2) は未署名です。管理者権限が必要です。公式サイトのDMGはMac用です。
 
-The [unsigned MSI preview](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.1) requires administrator approval. Use an isolated test environment. The Arm64 upgrade and synthetic camera test passed in a Windows 11 VM. x64 has only been built and inspected.
+The [unsigned MSI preview](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.2) requires administrator approval. Use an isolated test environment. Both 0.3.2 packages passed build and extraction checks. Neither has been run on Windows yet. The previous Arm64 release (0.3.1) passed an upgrade and synthetic camera test in a Windows 11 VM.
 
 Choose a mood to start the virtual camera. Select kehai wo kese in your meeting app. Click or drag to position yourself on a white background. Scroll to resize. The preview can be closed during a call. Quit from the notification area.
 
@@ -22,7 +22,7 @@ Installation needs administrator approval. The MSI installs in Program Files, cr
 
 ## Code signing policy
 
-No Windows signing certificate has been issued to this project. The project is preparing to apply for open source signing. The maintainer [manabuozato](https://github.com/manabuozato) is responsible for source changes, review of outside contributions and manual release approval. Only project-owned binaries and installers are intended for signing. Dependencies retain their own signatures. The source code is covered by the [MIT License](../LICENSE). The [icon and character](../Assets/NOTICE.md) have separate terms.
+No Windows signing certificate has been issued to this project. The project is applying to [SignPath Foundation](https://signpath.org/) for free code signing of the Windows build only. Approval is pending. The maintainer [manabuozato](https://github.com/manabuozato) is responsible for source changes, review of outside contributions and manual release approval. Only project-owned binaries and installers are intended for signing. Dependencies retain their own signatures. The source code is covered by the [MIT License](../LICENSE). The [icon and character](../Assets/NOTICE.md) have separate terms and are excluded from the Windows build starting with 0.3.2. The mood selector draws simple shapes in code.
 
 ## Privacy
 
