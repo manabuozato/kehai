@@ -7,3 +7,5 @@ kehai wo kese never saves video or masks, sends them to the developer or an exte
 Camera ID, position, size, mirroring, opacity, saturation, motion, last mood and first launch state stay on your Mac. macOS manages diagnostic logs of resolution, processing speed, frame counts and mask counts.
 
 Quit kehai wo kese from the menu bar to stop capture. To revoke access, open System Settings > Privacy & Security > Camera. To clear preferences, quit the app and run defaults delete jp.manabuozato.White in Terminal. This also clears settings shared with earlier versions.
+
+When you press Send in “A note to the developer”, the app sends the selected choice code to the website for counting. Camera images and app settings are not sent.

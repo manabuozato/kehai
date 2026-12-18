@@ -37,8 +37,8 @@ cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIconFile -string kehai.icns "$app/Contents/Info.plist"
 sed "s/TEAMID/$team/g" Camera/Info.plist > "$plugin/Contents/Info.plist"
 # Adaptive segmentation is host-only. Keep the camera extension version unchanged.
-plutil -replace CFBundleVersion -string 36 "$app/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string 0.9.12 "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string 38 "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.9.13 "$app/Contents/Info.plist"
 plutil -insert CFBundleDevelopmentRegion -string en "$app/Contents/Info.plist"
 for key in CFBundleName CFBundleExecutable; do
   plutil -replace "$key" -string "kehai wo kese" "$app/Contents/Info.plist"
@@ -51,11 +51,18 @@ done
 plutil -lint "$root/"*.entitlements "$app/Contents/Info.plist" "$plugin/Contents/Info.plist"
 compile=(swiftc -O -target arm64-apple-macos15.0 -module-cache-path "$PWD/Modules")
 "${compile[@]}" Camera/main.swift -o "$plugin/Contents/MacOS/$ext"
-"${compile[@]}" -D WHITE_CAMERA White.swift Panel.swift Layout.swift Localization.swift Video.swift Capture.swift Camera/Activation.swift -o "$app/Contents/MacOS/kehai wo kese"
+author=(Camera/Author.swift)
+cp Website/feedback/pair.webp Website/treats/tip-0.png "$app/Contents/Resources/"
+if [[ ${KEHAI_STORE_BUILD:-0} == 1 ]]; then
+  [[ $mode == check ]] || exit 2
+  author+=(-D MAC_APP_STORE AppStore/Tips.swift)
+  cp Website/treats/tip-{1,2}.png "$app/Contents/Resources/"
+fi
+"${compile[@]}" -D WHITE_CAMERA "${author[@]}" White.swift Panel.swift Layout.swift Localization.swift Video.swift Capture.swift Camera/Activation.swift -o "$app/Contents/MacOS/kehai wo kese"
 if [[ $mode == check ]]; then
   "${compile[@]}" -D CAMERA_CHECK Camera/main.swift -o "$root/check"
   "$root/check"
-  "${compile[@]}" -D WHITE_CAMERA Layout.swift Localization.swift Video.swift Tests/Checks.swift -o "$root/check-renderer"
+  "${compile[@]}" -D WHITE_CAMERA Layout.swift Localization.swift Video.swift Camera/Author.swift Tests/Checks.swift -o "$root/check-renderer"
   "$root/check-renderer"
   codesign --force -s - --entitlements "$root/Camera.entitlements" "$plugin"
   codesign --force -s - --entitlements "$root/Host.entitlements" "$app"

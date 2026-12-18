@@ -154,6 +154,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification:Notification) {
         #if WHITE_CAMERA
         CameraActivation.shared.activate()
+        #if MAC_APP_STORE
+        Task { @MainActor in TipStore.shared.observe() }
+        #endif
         #endif
         signal(SIGPIPE,SIG_IGN)
         let menu=NSMenu(); menu.delegate=self; item.menu=menu
@@ -244,6 +247,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let login=menu.addItem(withTitle:tr("ログイン時に起動", "Open at Login"),action:#selector(toggle),keyEquivalent:"")
         login.target=self; login.state=SMAppService.mainApp.status == .enabled ? .on:.off
         #if WHITE_CAMERA
+        menu.addItem(withTitle:AuthorPanel.title,action:#selector(openAuthor),keyEquivalent:"").target=self
         menu.addItem(withTitle:tr("プライバシーについて", "Privacy"),action:#selector(openPrivacy),keyEquivalent:"").target=self
         #endif
         menu.addItem(.separator())
@@ -251,6 +255,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     #if WHITE_CAMERA
     @objc func activateCamera() { CameraActivation.shared.activate() }
+    @MainActor @objc func openAuthor() { AuthorPanel.shared.open() }
     @objc func openPrivacy() {
         if let url=Bundle.main.url(forResource:tr("Privacy", "Privacy-en"),withExtension:"txt") { NSWorkspace.shared.open(url) }
     }

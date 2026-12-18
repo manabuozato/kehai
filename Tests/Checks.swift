@@ -81,6 +81,17 @@ import CoreMediaIO
  static func main() throws {
     checkAdaptiveMask()
     checkLabels()
+    let choices = AuthorChoice.allCases.flatMap { $0.options.map { $0.0 } }
+    precondition(choices.count == 11 && Set(choices).count == 11 && AuthorChoice.treat.options.isEmpty)
+    precondition(AuthorFeedback.request(for: "unlisted") == nil)
+    for code in choices {
+        let req = AuthorFeedback.request(for: code)!
+        precondition(req.url?.absoluteString == "https://kehaiwokese.app/api/feedback")
+        precondition(req.httpMethod == "POST" && req.httpBody == nil && !req.httpShouldHandleCookies)
+        precondition(req.value(forHTTPHeaderField: "X-Kehai-Choice") == code)
+        precondition(req.value(forHTTPHeaderField: "Origin") == "https://kehaiwokese.app")
+    }
+    print("PASS 11 feedback choices, no arbitrary text, body or cookies")
     var cadence=PreviewCadence()
     for rate in [15.0,29.97,30.0,60.0] {
         cadence=PreviewCadence()
