@@ -110,7 +110,89 @@ final class Sink {
     }
 }
 
-// Limit preview-only work before Vision. Never pair an old mask with a new frame.
+// Accessed only on Capture.work. Keep a mask and a small luma reference,
+// never the camera buffer. Always composite the current camera image.
+final class AdaptiveMask {
+    private static let columns = 192, rows = 108
+    private var reference = [UInt8](repeating: 0, count: columns * rows)
+    private var sample = [UInt8](repeating: 0, count: columns * rows)
+    private var cached: CIImage?
+    private var stamp = Double.nan, previous = Double.nan
+    private var width = 0, height = 0
+    private var format: OSType = 0
+    private(set) var refreshed = false
+
+    func reset() {
+        cached = nil
+        stamp = .nan
+        previous = .nan
+        refreshed = false
+    }
+
+    func resolve(_ buffer: CVPixelBuffer, at time: Double, infer: () -> CIImage?) -> CIImage? {
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
+        let type = CVPixelBufferGetPixelFormatType(buffer)
+        guard time.isFinite, w >= Self.columns, h >= Self.rows,
+              type == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange ||
+              type == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+              CVPixelBufferGetPlaneCount(buffer) == 2,
+              let moved = sampleMotion(buffer, w, h) else {
+            reset()
+            refreshed = true
+            return infer()
+        }
+        defer { previous = time }
+        // Never reuse across a timestamp discontinuity or beyond 150 ms.
+        if let cached, !moved, time > previous, time - stamp < 0.15,
+           w == width, h == height, type == format {
+            refreshed = false
+            return cached
+        }
+        refreshed = true
+        cached = nil
+        guard let mask = infer() else { return nil }
+        cached = mask
+        stamp = time
+        width = w
+        height = h
+        format = type
+        swap(&sample, &reference)
+        return mask
+    }
+
+    private func sampleMotion(_ buffer: CVPixelBuffer, _ w: Int, _ h: Int) -> Bool? {
+        guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == 0 else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let p = CVPixelBufferGetBaseAddressOfPlane(buffer, 0)?.assumingMemoryBound(to: UInt8.self)
+        else { return nil }
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
+        // Compare with the last successful inference so slow motion accumulates.
+        return reference.withUnsafeBufferPointer { old in
+            sample.withUnsafeMutableBufferPointer { current in
+                let a = old.baseAddress!, b = current.baseAddress!
+                var changed = 0, peak = 0, total = 0
+                for y in 0..<Self.rows {
+                    let line = p + ((2*y + 1) * h / (2*Self.rows)) * stride
+                    var rowChanges = 0
+                    for x in 0..<Self.columns {
+                        let i = y * Self.columns + x
+                        let value = line[(2*x + 1) * w / (2*Self.columns)]
+                        b[i] = value
+                        let delta = abs(Int(value) - Int(a[i]))
+                        total += delta
+                        if delta > 22 { rowChanges += 1 }
+                    }
+                    changed += rowChanges
+                    peak = max(peak, rowChanges)
+                }
+                // Catch local hand movement and low-contrast scene changes too.
+                return changed > 124 || peak >= 12 || total > 6 * Self.columns * Self.rows
+            }
+        }
+    }
+}
+
+// Limit preview-only work before Vision.
 struct PreviewCadence {
     private var last: Double?
     mutating func accepts(_ pts: Double, previewOnly: Bool, fps: Double = 30) -> Bool {

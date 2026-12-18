@@ -25,7 +25,61 @@ import CoreMediaIO
  }
 
 
+ static func checkAdaptiveMask() {
+    func make(_ value: UInt8, _ width: Int = 384, _ type: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) -> CVPixelBuffer {
+        var b: CVPixelBuffer?
+        precondition(CVPixelBufferCreate(nil,width,216,type,nil,&b)==0)
+        let buffer=b!
+        precondition(CVPixelBufferLockBaseAddress(buffer,[])==0)
+        for i in 0..<CVPixelBufferGetPlaneCount(buffer) {
+            memset(CVPixelBufferGetBaseAddressOfPlane(buffer,i)!,i==0 ? Int32(value):128,
+                   CVPixelBufferGetHeightOfPlane(buffer,i)*CVPixelBufferGetBytesPerRowOfPlane(buffer,i))
+        }
+        CVPixelBufferUnlockBaseAddress(buffer,[])
+        return buffer
+    }
+    let gate=AdaptiveMask(), still=make(100), cut=make(22)
+    let mask=CIImage(color:.white)
+    var calls=0
+    func read(_ b:CVPixelBuffer,_ time:Double,_ valid:Bool=true) -> CIImage? {
+        gate.resolve(b,at:time) {calls+=1;return valid ? mask:nil}
+    }
+    for i in 0..<30 { precondition(read(still,Double(i)/30) != nil) }
+    precondition(calls==6)
+    gate.reset()
+    for i in 0..<12 { _=read(still,Double(i)/12) }
+    precondition(calls==12)
+    gate.reset()
+    _=read(still,0)
+    precondition(read(cut,0.033,false)==nil && gate.refreshed)
+    precondition(read(still,0.066,false)==nil && gate.refreshed)
+    _=read(still,0.1)
+    precondition(gate.refreshed)
+    _=read(still,0.133)
+    precondition(!gate.refreshed)
+    for t in [0.12,0.12,0.4,Double.nan,0.41] {
+        _=read(still,t);precondition(gate.refreshed)
+    }
+    gate.reset()
+    _=read(still,0.42);precondition(gate.refreshed)
+    _=read(make(100,768),0.43);precondition(gate.refreshed)
+    _=read(make(100,768,kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),0.44)
+    precondition(gate.refreshed)
+    let rgb=make(100,384,kCVPixelFormatType_32BGRA)
+    _=read(rgb,0.45);precondition(gate.refreshed)
+    _=read(rgb,0.46);precondition(gate.refreshed)
+    _=read(still,0.47)
+    let hand=make(100)
+    CVPixelBufferLockBaseAddress(hand,[])
+    memset(CVPixelBufferGetBaseAddressOfPlane(hand,0)!+CVPixelBufferGetBytesPerRowOfPlane(hand,0),200,30)
+    CVPixelBufferUnlockBaseAddress(hand,[])
+    _=read(hand,0.5);precondition(gate.refreshed)
+    _=read(make(108),0.53);precondition(gate.refreshed)
+    print("PASS adaptive mask: 30/12 fps, cut, failure, restart, clock, format, local motion")
+ }
+
  static func main() throws {
+    checkAdaptiveMask()
     checkLabels()
     var cadence=PreviewCadence()
     for rate in [15.0,29.97,30.0,60.0] {

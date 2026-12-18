@@ -37,7 +37,9 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var fallbackID=""
     private var cadence=PreviewCadence()
     private var held: CVPixelBuffer?
+    private let adaptiveMask = AdaptiveMask()
     private func resetMotion() {
+        adaptiveMask.reset()
         held=nil
         cadence=PreviewCadence()
     }
@@ -174,7 +176,16 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 return
             }
             held=nil
-            let m=layout.transparency >= 100 ? nil : renderer.mask(b)
+            let m: CIImage?
+            if layout.transparency >= 100 {
+                adaptiveMask.reset()
+                m = nil
+            } else if fps < 30 {
+                // Each manually scheduled frame gets a fresh mask.
+                m = renderer.mask(b)
+            } else {
+                m = adaptiveMask.resolve(b, at:pts) { renderer.mask(b) }
+            }
             if preview, let bounds=renderer.subject { subject.withLock { $0=bounds } }
             let image=renderer.compose(CIImage(cvPixelBuffer:b),m,layout)
             guard let f=renderer.frame(image) else { resetMotion(); return }
@@ -191,7 +202,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 #endif
             }
             frames+=1
-            if m != nil { masks+=1 }
+            if m != nil && (fps < 30 || adaptiveMask.refreshed) { masks+=1 }
             let now=ProcessInfo.processInfo.systemUptime
             if now-last>=5 {
                 log.notice("fps=\(Double(self.frames)/(now-self.last),privacy:.public) frames=\(self.frames,privacy:.public) sent=\(self.sent,privacy:.public) masks=\(self.masks,privacy:.public)")

@@ -36,9 +36,9 @@ cp -R Camera/en.lproj Camera/ja.lproj "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIconFile -string kehai.icns "$app/Contents/Info.plist"
 sed "s/TEAMID/$team/g" Camera/Info.plist > "$plugin/Contents/Info.plist"
-# UI-only release. Keep the installed camera extension on its own version.
-plutil -replace CFBundleVersion -string 33 "$app/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string 0.9.11 "$app/Contents/Info.plist"
+# Adaptive segmentation is host-only. Keep the camera extension version unchanged.
+plutil -replace CFBundleVersion -string 36 "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.9.12 "$app/Contents/Info.plist"
 plutil -insert CFBundleDevelopmentRegion -string en "$app/Contents/Info.plist"
 for key in CFBundleName CFBundleExecutable; do
   plutil -replace "$key" -string "kehai wo kese" "$app/Contents/Info.plist"
