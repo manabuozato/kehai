@@ -1,0 +1,27 @@
+1 VERSIONINFO
+ FILEVERSION KEHAI_FILE_VERSION
+ PRODUCTVERSION KEHAI_FILE_VERSION
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0
+ FILEOS 0x40004L
+ FILETYPE 0x2L
+ FILESUBTYPE 0
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "Manabu Ozato"
+   VALUE "FileDescription", "Kehai wo kese virtual camera source"
+   VALUE "FileVersion", KEHAI_VERSION
+   VALUE "InternalName", "KehaiSource.dll"
+   VALUE "OriginalFilename", "KehaiSource.dll"
+   VALUE "ProductName", "Kehai wo kese"
+   VALUE "ProductVersion", KEHAI_VERSION
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

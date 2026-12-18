@@ -1,0 +1,25 @@
+name: Windows MSI check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      DOTNET_PROCESSOR_COUNT: '4'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Prepare Windows toolchain
+        run: |
+          test "$(uname -m)" = arm64
+          brew install msitools
+          bash Windows/prepare-mac.sh
+      - name: Test renderer and verify both unsigned installers
+        run: bash Windows/build-msi.sh
