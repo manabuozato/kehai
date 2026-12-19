@@ -25,6 +25,36 @@ import CoreMediaIO
  }
 
 
+ static func checkSubjectLock() {
+  var lock = SubjectLock()
+  func test(_ spans: [Range<Int>]) -> Range<Int>? {
+   var bytes = [UInt8](repeating:0,count:384*216)
+   for y in 30..<216 { for span in spans {
+    for x in span.lowerBound*6..<span.upperBound*6 {bytes[y*384+x]=255}
+   }}
+   return bytes.withUnsafeBufferPointer {lock.select($0.baseAddress!,384,216,384)}
+  }
+  precondition(test([8..<32,44..<56]) == nil)
+  precondition(test([8..<32,44..<56]) == nil)
+  precondition(test([8..<32]) == 0..<384)
+  precondition(test([8..<32,44..<56]) == 0..<228)
+  precondition(test([8..<32,44..<56]) == 0..<228)
+  precondition(test([8..<56]) == 0..<180)
+  precondition(test([44..<56]) == nil)
+  precondition(test([]) == nil)
+  precondition(test([8..<32]) == 0..<180)
+  precondition(test([8..<32]) == 0..<384)
+  print("PASS initial ambiguity, lock, right exclusion, known merge, departure, blank, recovery")
+  precondition(test([8..<45]) == 0..<384)
+  lock = SubjectLock()
+  precondition(test([32..<58]) == 0..<384)
+  precondition(test([0..<20,32..<58]) == 156..<384)
+  precondition(test([0..<20,32..<58]) == 156..<384)
+  precondition(test([0..<10,16..<23,32..<58]) == nil)
+  precondition(test([0..<58]) == 204..<384)
+  print("PASS left exclusion, three spans")
+ }
+
  static func checkAdaptiveMask() {
     func make(_ value: UInt8, _ width: Int = 384, _ type: OSType = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) -> CVPixelBuffer {
         var b: CVPixelBuffer?
@@ -79,6 +109,7 @@ import CoreMediaIO
  }
 
  static func main() throws {
+    checkSubjectLock()
     checkAdaptiveMask()
     checkLabels()
     let choices = AuthorChoice.allCases.flatMap { $0.options.map { $0.0 } }

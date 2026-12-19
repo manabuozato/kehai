@@ -176,7 +176,13 @@ final class AdaptiveMask {
                     var rowChanges = 0
                     for x in 0..<Self.columns {
                         let i = y * Self.columns + x
-                        let value = line[(2*x + 1) * w / (2*Self.columns)]
+                        let q = line + ((2*x + 1) * w / (2*Self.columns))
+                        let value: UInt8
+                        if w >= 6 * Self.columns && h >= 6 * Self.rows {
+                            let upper = Int(q[-stride-1]) + Int(q[-stride+1])
+                            let lower = Int(q[stride-1]) + Int(q[stride+1])
+                            value = UInt8((upper + lower + 2) >> 2)
+                        } else { value = q[0] }
                         b[i] = value
                         let delta = abs(Int(value) - Int(a[i]))
                         total += delta
@@ -185,8 +191,37 @@ final class AdaptiveMask {
                     changed += rowChanges
                     peak = max(peak, rowChanges)
                 }
-                // Catch local hand movement and low-contrast scene changes too.
-                return changed > 124 || peak >= 12 || total > 6 * Self.columns * Self.rows
+                // Never suppress local motion, hands, or a large scene change.
+                let n = Self.columns * Self.rows
+                if changed > 650 || peak >= 32 || total > 12 * n { return true }
+                if total <= 6 * n && changed <= 124 && peak < 12 { return false }
+                // Horizontal lighting bands can change the luma of a whole
+                // scanline. Discount only the common shift present on both
+                // sides. This affects scheduling only, never output pixels.
+                let half = Self.columns / 2
+                var shared = 0, adjusted = 0
+                for y in 0..<Self.rows {
+                    let offset = y * Self.columns
+                    var left = 0, right = 0
+                    for x in 0..<half {
+                        let i = offset + x
+                        left += Int(b[i]) - Int(a[i])
+                        right += Int(b[i+half]) - Int(a[i+half])
+                    }
+                    let common = (left > 0) == (right > 0) ? min(abs(left), abs(right)) : 0
+                    shared += 2 * common
+                    if changed > 124 || peak >= 12 {
+                        let shift = (left > 0 ? 1 : -1) * min(16,(common + half/2)/half)
+                        var local = 0
+                        for x in 0..<Self.columns {
+                            let i = offset + x
+                            if abs(Int(b[i]) - Int(a[i]) - shift) > 22 { local += 1 }
+                        }
+                        adjusted += local
+                        if local >= 12 || adjusted > 124 { return true }
+                    }
+                }
+                return total - shared > 6 * n
             }
         }
     }
@@ -206,6 +241,9 @@ struct PreviewCadence {
 }
 
 final class Renderer {
+    private let solo = true
+    private let outputSpace = CGColorSpaceCreateDeviceRGB()
+    private var lock = SubjectLock()
     let canvas = CGRect(x:0,y:0,width:1920,height:1080)
     let white = CIImage(color: .white)
     let context: CIContext
@@ -233,7 +271,16 @@ final class Renderer {
         defer { CVPixelBufferUnlockBaseAddress(m,.readOnly) }
         guard let p=CVPixelBufferGetBaseAddress(m)?.assumingMemoryBound(to:UInt8.self) else { return nil }
         let w=CVPixelBufferGetWidth(m), h=CVPixelBufferGetHeight(m), row=CVPixelBufferGetBytesPerRow(m)
+        let full = CIImage(cvPixelBuffer:m)
+        var keep = 0..<w
+        if solo {
+            guard let span=lock.select(p,w,h,row) else {return nil}
+            keep=span
+        }
         var solid=0, empty=0, left=w, right=0, bottom=0
+        if solo {
+            left=lock.left; right=lock.right; bottom=lock.bottom
+        } else {
         for y in stride(from:0,to:h,by:4) {
             for x in stride(from:0,to:w,by:4) {
                 let v=p[y*row+x]
@@ -244,6 +291,7 @@ final class Renderer {
             }
         }
         guard solid>max(3,w*h/8000), empty>w*h/1600 else { return nil }
+        }
         // Use the existing mask pass. Map fitted camera coordinates to the canvas.
         let fit = min(canvas.width / CGFloat(CVPixelBufferGetWidth(buffer)),
                       canvas.height / CGFloat(CVPixelBufferGetHeight(buffer)))
@@ -252,7 +300,9 @@ final class Renderer {
         subject = CGRect(x:0.5 + (CGFloat(left)/CGFloat(w)-0.5)*sx, y:0,
                          width:CGFloat(min(w,right+4)-left)/CGFloat(w)*sx,
                          height:0.5 + (CGFloat(min(h,bottom+4))/CGFloat(h)-0.5)*sy)
-        return CIImage(cvPixelBuffer:m)
+        if keep == 0..<w {return full}
+        let selected=full.cropped(to:CGRect(x:keep.lowerBound,y:0,width:keep.count,height:h))
+        return selected.composited(over:CIImage(color:.black).cropped(to:full.extent))
     }
     func compose(_ input: CIImage, _ mask: CIImage?, _ layout: Layout) -> CIImage {
         guard let mask, layout.transparency < 100 else { return white.cropped(to:canvas) }
@@ -275,7 +325,7 @@ final class Renderer {
         var out: CVPixelBuffer?
         let limit=[kCVPixelBufferPoolAllocationThresholdKey as String:4] as CFDictionary
         guard let pool,CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil,pool,limit,&out)==0,let out else { return nil }
-        context.render(image,to:out,bounds:canvas,colorSpace:CGColorSpaceCreateDeviceRGB())
+        context.render(image,to:out,bounds:canvas,colorSpace:solo ? outputSpace : CGColorSpaceCreateDeviceRGB())
         return timedFrame(out)
     }
     // Reuse only a finished composite. Every transmitted sample needs a fresh timestamp.
@@ -286,5 +336,95 @@ final class Renderer {
         var sample: CMSampleBuffer?
         CMSampleBufferCreateReadyWithImageBuffer(allocator:nil,imageBuffer:out,formatDescription:description,sampleTiming:&timing,sampleBufferOut:&sample)
         return sample
+    }
+}
+// The camera is fixed. Track the original horizontal span, not the largest newcomer.
+struct SubjectLock {
+    private var anchor: Range<Int>?
+    private var excluded: Range<Int>?
+    private var separated = 0
+    private var protectedSide = 0
+    private var clean = 0
+    private(set) var left=0, right=0, bottom=0
+    private var counts = [Int](repeating: 0, count: 64)
+    mutating func select(_ p: UnsafePointer<UInt8>, _ w: Int, _ h: Int, _ row: Int) -> Range<Int>? {
+        guard w >= 64, h >= 32 else { return nil }
+        left=w; right=0; bottom=0
+        var solid=0, empty = 0, bits: UInt64 = 0
+        counts.withUnsafeMutableBufferPointer { c in
+            let base = c.baseAddress!
+            base.update(repeating:0, count:64)
+            for y in stride(from: 2, to: h, by: 6) {
+                let line = p + y * row
+                for i in 0..<64 {
+                    let v = line[((2*i+1)*w)>>7]
+                    if v > 200 { base[i] += 1; solid += 1; bottom = y }
+                    else if v < 30 { empty += 1 }
+                }
+            }
+            for i in 0..<64 where base[i] > 0 { bits |= UInt64(1) << i; left=min(left,i*w/64); right=max(right,(i+1)*w/64-1) }
+        }
+        guard solid > max(3,h/48), empty > h/9, bits != 0 else { return nil }
+        bits |= (bits << 1) & (bits >> 1)
+        var found=0
+        var chosen: Range<Int>?, best=0, other: Range<Int>?
+        while bits != 0 {
+            let lo=bits.trailingZeroBitCount, hi=lo+(~(bits >> lo)).trailingZeroBitCount
+            bits &= UInt64.max << hi
+            var mass=0
+            for i in lo..<hi { mass += counts[i] }
+            guard mass > max(3,h/24) else {continue}
+            found+=1
+            guard found <= 2 else { return nil }
+            let span=lo..<hi
+            var score=mass
+            if let a=anchor {
+                let overlap=min(hi,a.upperBound)-max(lo,a.lowerBound)
+                score = overlap > 0 && overlap*3 >= a.count && span.count*2 >= a.count ? overlap*128/(a.count+span.count) : 0
+            }
+            if score > best { other=chosen ?? other; chosen=span; best=score }
+            else { other=span }
+        }
+        guard let picked=chosen else {return nil}
+        if anchor == nil && other != nil { return nil }
+        // Hold only the boundary facing the newcomer. The current mask still
+        // determines the face, the free side, and all background pixels.
+        if let a=anchor, other == nil {
+            let growRight = picked.upperBound - a.upperBound
+            let growLeft = a.lowerBound - picked.lowerBound
+            if protectedSide == 0 {
+                // A single silhouette often widens as exposure settles or
+                // the subject raises an arm. Require a distinct second span.
+                if let e=excluded, separated >= 2 {
+                    protectedSide = e.lowerBound >= a.upperBound ? 1 : -1
+                }
+            }
+            if protectedSide != 0 {
+                let fromRight = protectedSide > 0
+                let growth = fromRight ? growRight : growLeft
+                clean = growth <= 1 ? clean+1 : 0
+                if clean < 2 {
+                    // Use an inward safety margin while the silhouettes touch.
+                    let inset = max(1,a.count/10)
+                    let lo = fromRight ? 0 : (a.lowerBound+inset)*w/64
+                    let hi = fromRight ? (a.upperBound-inset)*w/64 : w
+                    left=max(left,lo)
+                    right=min(right,hi-1)
+                    guard left < right else { return nil }
+                    return lo..<hi
+                }
+            }
+        }
+        protectedSide=0
+        clean=0
+        if let other {
+            separated = excluded?.overlaps(other) == true ? min(2,separated+1) : 1
+        } else { separated=0 }
+        anchor=picked
+        excluded=other
+        guard let other else { return 0..<w }
+        let edge=(other.lowerBound>picked.lowerBound ? picked.upperBound+other.lowerBound : other.upperBound+picked.lowerBound)*w/128
+        left=picked.lowerBound*w/64; right=picked.upperBound*w/64-1
+        return other.lowerBound>picked.lowerBound ? 0..<edge : edge..<w
     }
 }

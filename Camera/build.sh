@@ -37,8 +37,8 @@ cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIconFile -string kehai.icns "$app/Contents/Info.plist"
 sed "s/TEAMID/$team/g" Camera/Info.plist > "$plugin/Contents/Info.plist"
 # Adaptive segmentation is host-only. Keep the camera extension version unchanged.
-plutil -replace CFBundleVersion -string 38 "$app/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string 0.9.13 "$app/Contents/Info.plist"
+plutil -replace CFBundleVersion -string 41 "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.9.15 "$app/Contents/Info.plist"
 plutil -insert CFBundleDevelopmentRegion -string en "$app/Contents/Info.plist"
 for key in CFBundleName CFBundleExecutable; do
   plutil -replace "$key" -string "kehai wo kese" "$app/Contents/Info.plist"
