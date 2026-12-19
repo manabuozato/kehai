@@ -1,14 +1,12 @@
 # kehai wo kese
 
-[Windows 11 開発者向けプレビュー 0.3.8（未署名）](https://github.com/manabuozato/kehai/releases/tag/windows-v0.3.8) · [Windows build and test instructions](Windows/README.md)
-
-A virtual camera for Mac and Windows 11 that keeps you small on the other person’s screen. [Download the Mac beta or Windows preview](https://kehaiwokese.app/#release). The app and website use Japanese when it is your first language preference and English otherwise.
+A virtual camera for Mac that keeps you small on the other person’s screen. [Download the Mac beta](https://kehaiwokese.app/#release). The app and website use Japanese when it is your first language preference and English otherwise.
 
 <img src="Assets/kehaiCharacter.png" align="right" width="96" alt="真顔のkehai wo kese">
 
 相手の画面に、どでかく映りたくない！
 
-Web会議で、自分を白い画面のすみに小さく映すMacとWindows 11用の仮想カメラです。
+Web会議で、自分を白い画面のすみに小さく映すMac用の仮想カメラです。
 「まあ ふつうに」「ちょこん」「すーん」「けはいをけせ」から選んで、位置や大きさ、濃さ、色の鮮やかさを調整できます。
 
 [公式サイトで試す・無料ベータ版を入手](https://kehaiwokese.app/#release)　[不具合を報告する](https://github.com/manabuozato/kehai/issues)
@@ -55,8 +53,3 @@ bash Camera/build.sh check
 気に入らなかったら、直してください。Issueやプルリクエストを歓迎します。再現手順、macOSとkehai wo keseのバージョンがあると助かります。顔や会議の映像、認証情報は投稿しないでください。
 
 コードは[MIT License](LICENSE)です。アイコンとキャラクターは[素材の利用条件](Assets/NOTICE.md)をご覧ください。
-
-
-## Code signing policy
-
-Windows builds are currently unsigned and for testing only. No signing service has approved this project yet. [Code signing policy](Windows/README.md#code-signing-policy).
