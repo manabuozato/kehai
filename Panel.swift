@@ -296,7 +296,7 @@ struct Panel: View {
                     Label(tr("詳細", "Details"),systemImage:"slider.horizontal.3").fixedSize()
                 }
                 .buttonStyle(.borderless)
-                .help(tr("サイズ、透明度、彩度、動きを調整", "Adjust size, opacity, saturation and motion"))
+                .help(tr("サイズ、透明度、彩度、背景、動きを調整", "Adjust size, opacity, saturation, background and motion"))
                 .popover(isPresented:$showDetails,arrowEdge:.bottom) { details }
                 Spacer(minLength: 0)
                 Divider().frame(height: 16)
@@ -354,7 +354,7 @@ private struct AdjustmentPanel: View {
         VStack(spacing: 6) {
             let layout = model.layout
             let side = 180 * layout.size * 1.12
-            Color.white.frame(width:320,height:180)
+            Color(white:layout.background).frame(width:320,height:180)
                 .overlay(alignment:.topLeading) {
                     Image(nsImage:MoodSample.character).resizable().interpolation(.high)
                         .frame(width:side,height:side)
@@ -379,6 +379,16 @@ private struct AdjustmentPanel: View {
                 get: { 100 - model.layout.transparency },
                 set: { model.layout.transparency = 100 - $0 }))
             CharacterSlider(kind: .color, value: $model.layout.saturation)
+            HStack(spacing: 8) {
+                Text(tr("背景", "Background"))
+                Circle().fill(.black).frame(width:14,height:14)
+                    .overlay(Circle().stroke(.secondary, lineWidth:1))
+                Slider(value: $model.layout.background, in: 0...1, step: 0.01)
+                    .accessibilityLabel(tr("背景の明るさ", "Background brightness"))
+                    .accessibilityValue(layout.background.formatted(.percent))
+                Circle().fill(.white).frame(width:14,height:14)
+                    .overlay(Circle().stroke(.secondary, lineWidth:1))
+            }.frame(width:320)
             CharacterSlider(kind: .motion, value: $model.layout.motion)
             Text(motionLabel(layout.fps))
                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)

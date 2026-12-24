@@ -39,6 +39,15 @@ struct Layout: Codable, Equatable {
         get { Double(min(200,max(0,saturationPercent ?? 100))) }
         set { saturationPercent = newValue.isFinite ? Int(min(200,max(0,newValue)).rounded()) : 100 }
     }
+    // Missing in earlier versions. Background stays independent of the mood.
+    private(set) var grayPercent: Int? = nil
+    var background: Double {
+        get { Double(min(100, max(0, grayPercent ?? 100))) / 100 }
+        set {
+            let level = newValue.isFinite ? Int((min(1, max(0, newValue)) * 100).rounded()) : 100
+            grayPercent = level == 100 ? nil : level
+        }
+    }
     var mood: Mood? {
         Mood.allCases.first { mood in
             let v=mood.values

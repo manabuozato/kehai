@@ -5,6 +5,13 @@ import StoreKit
 
 enum AuthorChoice: Int, CaseIterable, Identifiable {
     case praise, suggestion, treat
+    static var visible: [AuthorChoice] {
+        #if MAC_APP_STORE && !STORE_TIPS
+        return [.praise, .suggestion]
+        #else
+        return allCases
+        #endif
+    }
     var id: Int { rawValue }
     var title: String {
         switch self {
@@ -101,9 +108,9 @@ struct AuthorView: View {
                     Spacer()
                 }.overlay(Text(page.title).font(.title2.bold()))
                 if page == .treat {
-                    #if MAC_APP_STORE
+                    #if MAC_APP_STORE && STORE_TIPS
                     StoreTips()
-                    #else
+                    #elseif !MAC_APP_STORE
                     Text(tr("公式サイトを開けませんでした。", "Couldn’t open the website."))
                     #endif
                 } else {
@@ -141,7 +148,7 @@ struct AuthorView: View {
             } else {
                 Text(tr("作者にひとこと", "A note to the developer")).font(.title.bold())
                 HStack(spacing: 12) {
-                    ForEach(AuthorChoice.allCases) { item in
+                    ForEach(AuthorChoice.visible) { item in
                         Button {
                             #if !MAC_APP_STORE
                             if item == .treat, let url = URL(string: "https://kehaiwokese.app/#treats"),

@@ -105,7 +105,10 @@ final class Camera: NSObject, CMIOExtensionDeviceSource {
     }
     fileprivate static func needsWhite(last: UInt64?, now: UInt64) -> Bool {
         guard let last else { return true }
-        return now >= last && now - last >= 200_000_000
+        // Give a connected writer time to recover from a short scheduling gap.
+        // Do not replay frames or relax the independent 200 ms input age limit.
+        // A no-person frame is forwarded immediately. Disconnect clears lastFrame.
+        return now < last || now - last >= 500_000_000
     }
     private var white: CVPixelBuffer?
     fileprivate func whiteBuffer() -> CVPixelBuffer? {
@@ -189,7 +192,14 @@ let pixel = camera.whiteBuffer()!
 func ms(_ value: Int64) -> CMTime { CMTime(value:value,timescale:1000) }
 precondition(Camera.needsWhite(last:nil,now:0))
 precondition(!Camera.needsWhite(last:0,now:199_999_999))
-precondition(Camera.needsWhite(last:0,now:200_000_000))
+for gap: UInt64 in [200_000_000, 230_000_000, 433_000_000, 499_999_999] {
+    precondition(!Camera.needsWhite(last:0, now:gap))
+}
+precondition(Camera.needsWhite(last:0,now:500_000_000))
+precondition(Camera.needsWhite(last:99,now:98))
+precondition(Camera.needsWhite(last:nil,now:123))
+precondition(!Camera.accepts(ms(800),since:ms(0),after:.invalid,now:ms(1000)))
+print("PASS transient delivery gaps, half-second timeout, clock reset and strict input age")
 precondition(Camera.accepts(ms(999),since:ms(900),after:ms(950),now:ms(1000)))
 for bad in [CMTime.invalid, .indefinite, ms(899), ms(950), ms(1001)] {
     precondition(!Camera.accepts(bad,since:ms(900),after:ms(950),now:ms(1000)))

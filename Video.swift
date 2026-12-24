@@ -117,15 +117,26 @@ final class AdaptiveMask {
     private var reference = [UInt8](repeating: 0, count: columns * rows)
     private var sample = [UInt8](repeating: 0, count: columns * rows)
     private var cached: CIImage?
+    private var lastRaw: CIImage?, olderRaw: CIImage?
     private var stamp = Double.nan, previous = Double.nan
     private var width = 0, height = 0
     private var format: OSType = 0
     private(set) var refreshed = false
+    private var lastMotion = Double.nan
+    // Bridge short gaps between moving frames, then fade back to the stable matte.
+    var contourStrength: Double {
+        let age = previous - lastMotion
+        guard age.isFinite, age >= 0 else { return 0 }
+        return min(1, max(0, (0.15 - age) / 0.075))
+    }
 
     func reset() {
         cached = nil
+        lastRaw = nil
+        olderRaw = nil
         stamp = .nan
         previous = .nan
+        lastMotion = .nan
         refreshed = false
     }
 
@@ -141,6 +152,11 @@ final class AdaptiveMask {
             refreshed = true
             return infer()
         }
+        if time <= previous || time - previous > 0.20 || w != width || h != height || type != format {
+            lastMotion = .nan
+        } else if moved && time - stamp < 0.15 {
+            lastMotion = time
+        }
         defer { previous = time }
         // Never reuse across a timestamp discontinuity or beyond 150 ms.
         if let cached, !moved, time > previous, time - stamp < 0.15,
@@ -150,14 +166,36 @@ final class AdaptiveMask {
         }
         refreshed = true
         cached = nil
-        guard let mask = infer() else { return nil }
-        cached = mask
+        guard let mask = infer() else { lastRaw = nil; olderRaw = nil; lastMotion = .nan; return nil }
+        // Use only raw observations so the filter graph stays bounded.
+        if !moved, time > previous, time - stamp <= 0.20,
+           w == width, h == height, type == format,
+           let lastRaw, lastRaw.extent == mask.extent {
+            let history = olderRaw.map {
+                lastRaw.applyingFilter("CIDissolveTransition", parameters: [
+                    kCIInputTargetImageKey: $0, kCIInputTimeKey: 0.5
+                ])
+            } ?? lastRaw
+            let stable = mask.applyingFilter("CIDissolveTransition", parameters: [
+                kCIInputTargetImageKey: history, kCIInputTimeKey: olderRaw == nil ? 0.45 : 0.60
+            ])
+            // Bound history at each pixel. Strong foreground and background win immediately.
+            let ceiling = mask.applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: 0.14])
+            let floor = mask.applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: -0.14])
+            cached = stable.applyingFilter("CIMinimumCompositing", parameters: [kCIInputBackgroundImageKey: ceiling])
+                .applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: floor])
+            olderRaw = lastRaw
+        } else {
+            olderRaw = nil
+            cached = mask
+        }
+        lastRaw = mask
         stamp = time
         width = w
         height = h
         format = type
         swap(&sample, &reference)
-        return mask
+        return cached
     }
 
     private func sampleMotion(_ buffer: CVPixelBuffer, _ w: Int, _ h: Int) -> Bool? {
@@ -304,21 +342,94 @@ final class Renderer {
         let selected=full.cropped(to:CGRect(x:keep.lowerBound,y:0,width:keep.count,height:h))
         return selected.composited(over:CIImage(color:.black).cropped(to:full.extent))
     }
-    func compose(_ input: CIImage, _ mask: CIImage?, _ layout: Layout) -> CIImage {
-        guard let mask, layout.transparency < 100 else { return white.cropped(to:canvas) }
+    // Narrow the transition without changing the original solid foreground gain.
+    // Clamp before the existing contrast adjustment to preserve preset opacity.
+    func refinedMask(_ mask: CIImage) -> CIImage {
+        mask.applyingFilter("CIColorControls", parameters: [kCIInputContrastKey: 3.2])
+            .applyingFilter("CIColorClamp")
+            .applyingFilter("CIColorControls", parameters: [kCIInputContrastKey: 1.14])
+    }
+    // Follow the current frame along the normal of the Vision silhouette.
+    // Sample both sides; corrections are local and never expose a zero mask.
+    static let contourKernel: CIKernel? = {
+        guard MTLCreateSystemDefaultDevice()?.supportsDynamicLibraries == true else { return nil }
+        let source = """
+        #include <CoreImage/CoreImage.h>
+        using namespace metal;
+        using namespace coreimage;
+        [[stitchable]] float4 contour(coreimage::sampler matte, coreimage::sampler camera, float stepSize, float amount, destination dest) {
+            float2 p = dest.coord();
+            float a = matte.sample(matte.transform(p)).r;
+            if (a <= 0.28 || a >= 0.72) return float4(a,a,a,1);
+            float2 dx = float2(stepSize,0), dy = dx.yx;
+            float2 g = float2(matte.sample(matte.transform(p+dx)).r - matte.sample(matte.transform(p-dx)).r,
+                              matte.sample(matte.transform(p+dy)).r - matte.sample(matte.transform(p-dy)).r);
+            float strength = length(g);
+            if (strength < 0.09) return float4(a,a,a,1);
+            float2 n = g * (stepSize / strength);
+            float2 inside = p + n * 2.5, outside = p - n * 2.5;
+            float hi = matte.sample(matte.transform(inside)).r;
+            float lo = matte.sample(matte.transform(outside)).r;
+            float3 fg = camera.sample(camera.transform(inside)).rgb;
+            float3 bg = camera.sample(camera.transform(outside)).rgb;
+            float3 c = camera.sample(camera.transform(p)).rgb;
+            // Sample along the tangent so an isolated speck cannot pull the contour.
+            float2 tangent = float2(-n.y,n.x) * 1.8;
+            float3 l = camera.sample(camera.transform(p-tangent)).rgb;
+            float3 r = camera.sample(camera.transform(p+tangent)).rgb;
+            float3 spread = max(abs(c-l),abs(c-r));
+            float agreement = 1.0 - smoothstep(0.001,0.018,dot(spread,spread));
+            float3 axis = fg - bg;
+            float energy = dot(axis,axis);
+            float t = saturate(dot(c-bg,axis) / max(energy,0.0001));
+            float3 error = c - mix(bg,fg,t);
+            float trust = smoothstep(0.45,0.84,hi-lo) * smoothstep(0.008,0.064,energy)
+                        * (1.0 - smoothstep(0.003,0.05,dot(error,error)));
+            // Limit both directions equally. On a shallow matte ramp even a
+            // small alpha change can displace the outline by several pixels.
+            float limit = min(0.14, strength * 0.20);
+            float band = 1.0 - smoothstep(0.10, 0.22, abs(a - 0.5));
+            float delta = clamp((t - a) * 0.85, -limit, limit);
+            float raw = a + amount * band * trust * delta;
+            float value = mix(raw,min(a,raw+0.060),(1.0-agreement)*smoothstep(0.37,0.49,raw));
+            // Restore the steep transition without moving its midpoint.
+            value += amount * (1.0 - agreement) * clamp((value - 0.5) * 0.18, -0.04, 0.04);
+            return float4(value,value,value,1);
+        }
+        """
+        do { return try CIKernel.kernels(withMetalString: source).first }
+        catch { return nil }
+    }()
+
+    func contourMask(_ mask: CIImage, _ input: CIImage, strength: Double = 1) -> CIImage {
+        let box = input.extent
+        let scaled = mask.transformed(by: CGAffineTransform(scaleX: box.width/mask.extent.width,
+                                                             y: box.height/mask.extent.height))
+        let radius = max(1.5, box.width / 230)
+        guard strength > 0, let kernel = Self.contourKernel else { return scaled }
+        return kernel.apply(extent: box, roiCallback: { _, rect in
+            rect.insetBy(dx: -ceil(2.5*radius+1), dy: -ceil(2.5*radius+1))
+        }, arguments: [scaled.clampedToExtent(), input.clampedToExtent(), radius, strength]) ?? scaled
+    }
+    func compose(_ input: CIImage, _ mask: CIImage?, _ layout: Layout, contourStrength: Double = 0) -> CIImage {
+        let gray = layout.background
+        let background = gray == 1 ? white : CIImage(color: CIColor(red:gray, green:gray, blue:gray))
+        guard let mask, layout.transparency < 100 else { return background.cropped(to:canvas) }
         let box=input.extent
         let scale=layout.size*min(canvas.width/box.width,canvas.height/box.height)
         let t=CGAffineTransform(translationX:canvas.width*layout.x,y:canvas.height*(1-layout.y))
             .scaledBy(x:layout.mirror ? -scale : scale,y:scale).translatedBy(x:-box.midX,y:-box.midY)
-        let m=mask.transformed(by:CGAffineTransform(scaleX:box.width/mask.extent.width,y:box.height/mask.extent.height))
-            .transformed(by:t).applyingFilter("CIColorControls",parameters:[kCIInputContrastKey:1.14])
+        let m=refinedMask(contourMask(mask,input,strength:contourStrength).transformed(by:t))
         let foreground = input.transformed(by:t)
         let colored = layout.saturation == 100 ? foreground :
             foreground.applyingFilter("CIColorControls",parameters:[kCIInputSaturationKey:layout.saturation/100])
+        // Contrast can push the mask outside 0...1, tinting a mid-gray backdrop.
+        // Keep the original white pipeline unchanged.
+        let blendMask = gray == 1 ? m : m.applyingFilter("CIColorClamp")
         let result = colored.applyingFilter("CIBlendWithMask",parameters:[
-            kCIInputBackgroundImageKey:white,kCIInputMaskImageKey:m]).cropped(to:canvas)
+            kCIInputBackgroundImageKey:background,kCIInputMaskImageKey:blendMask]).cropped(to:canvas)
         guard layout.transparency > 0 else { return result }
-        let veil = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: layout.transparency / 100))
+        let veil = CIImage(color: CIColor(red: gray, green: gray, blue: gray, alpha: layout.transparency / 100))
         return veil.cropped(to: canvas).composited(over: result.applyingFilter("CIColorClamp"))
     }
     func frame(_ image: CIImage) -> CMSampleBuffer? {
@@ -420,6 +531,14 @@ struct SubjectLock {
         if let other {
             separated = excluded?.overlaps(other) == true ? min(2,separated+1) : 1
         } else { separated=0 }
+        // Keep the trusted span during pure expansion, including a gradual
+        // reach. The visible matte still covers the entire current silhouette.
+        // Lateral movement updates the anchor as soon as either edge recedes.
+        if let a=anchor, other == nil, picked.count > a.count,
+           picked.lowerBound <= a.lowerBound, picked.upperBound >= a.upperBound {
+            excluded=nil
+            return 0..<w
+        }
         anchor=picked
         excluded=other
         guard let other else { return 0..<w }

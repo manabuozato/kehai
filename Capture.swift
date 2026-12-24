@@ -187,7 +187,8 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
                 m = adaptiveMask.resolve(b, at:pts) { renderer.mask(b) }
             }
             if preview, let bounds=renderer.subject { subject.withLock { $0=bounds } }
-            let image=renderer.compose(CIImage(cvPixelBuffer:b),m,layout)
+            let image=renderer.compose(CIImage(cvPixelBuffer:b),m,layout,
+                                       contourStrength:fps < 30 ? 1 : adaptiveMask.contourStrength)
             guard let f=renderer.frame(image) else { resetMotion(); return }
             if fps < 30 && sink.connected { held=f.imageBuffer }
             if preview, let display {

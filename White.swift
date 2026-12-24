@@ -154,7 +154,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification:Notification) {
         #if WHITE_CAMERA
         CameraActivation.shared.activate()
-        #if MAC_APP_STORE
+        #if MAC_APP_STORE && STORE_TIPS
         Task { @MainActor in TipStore.shared.observe() }
         #endif
         #endif

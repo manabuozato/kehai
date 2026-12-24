@@ -1,3 +1,4 @@
+import Metal
 import AVFoundation
 import CoreImage
 import CoreMediaIO
@@ -53,6 +54,27 @@ import CoreMediaIO
   precondition(test([0..<10,16..<23,32..<58]) == nil)
   precondition(test([0..<58]) == 204..<384)
   print("PASS left exclusion, three spans")
+  lock = SubjectLock()
+  precondition(test([23..<41]) == 0..<384)
+  for _ in 0..<30 {
+   precondition(test([10..<54]) == 0..<384)
+   precondition(test([10..<54]) == 0..<384)
+   precondition(test([23..<41]) == 0..<384)
+  }
+  precondition(test([10..<54]) == 0..<384)
+  precondition(test([43..<63]) == nil)
+  precondition(test([]) == nil)
+  precondition(test([23..<41]) == 0..<384)
+  for radius in 9...23 {
+   precondition(test([(32-radius)..<(32+radius)]) == 0..<384)
+  }
+  precondition(test([48..<63]) == nil)
+  for _ in 0..<30 { precondition(test([23..<41]) == 0..<384) }
+  for x in 24...38 { precondition(test([x..<(x+18)]) == 0..<384) }
+  precondition(test([2..<20]) == nil)
+  precondition(test([]) == nil)
+  print("PASS gradual reach, recovery, lateral movement and disjoint rejection")
+  print("PASS wide silhouette, return, disjoint stranger and empty frame")
  }
 
  static func checkAdaptiveMask() {
@@ -105,6 +127,64 @@ import CoreMediaIO
     CVPixelBufferUnlockBaseAddress(hand,[])
     _=read(hand,0.5);precondition(gate.refreshed)
     _=read(make(108),0.53);precondition(gate.refreshed)
+    let r = Renderer()
+    func level(_ image: CIImage) -> Int {
+        var pixel: UInt8 = 0
+        r.context.render(image, toBitmap:&pixel, rowBytes:1,
+                         bounds:CGRect(x:0,y:0,width:1,height:1),format:.L8,colorSpace:nil)
+        return Int(pixel)
+    }
+    let black = CIImage(color:.black)
+    gate.reset()
+    _ = read(still, 1)
+    let fade = gate.resolve(still, at:1.17) { black }!
+    precondition(abs(level(fade)-36)<=1 && level(r.refinedMask(fade))==0)
+    let secondBlack = gate.resolve(still, at:1.34) { black }!
+    precondition(level(secondBlack) <= 37 && level(r.refinedMask(secondBlack)) == 0)
+    precondition(level(gate.resolve(still, at:1.51) { black }!) == 0)
+
+    precondition(level(gate.resolve(hand, at:1.68) { black }!)==0)
+    _ = read(still, 1.85)
+    precondition(read(still,2.02,false)==nil)
+    precondition(level(gate.resolve(still, at:2.05) { black }!)==0)
+    _ = read(still, 2.22)
+    gate.reset()
+    precondition(level(gate.resolve(still, at:2.39) { black }!)==0)
+    // A one-update wobble around 50% should not flip the silhouette.
+    func gray(_ v: CGFloat) -> CIImage {
+        CIImage(color: CIColor(red:v, green:v, blue:v, alpha:1))
+    }
+    gate.reset()
+    _ = gate.resolve(still, at:3) { gray(0.45) }
+    _ = gate.resolve(still, at:3.17) { gray(0.45) }
+    let wobble = gate.resolve(still, at:3.34) { gray(0.55) }!
+    precondition(abs(level(wobble)-125)<=1)
+    precondition(level(r.refinedMask(wobble)) < 128)
+    let solid = gate.resolve(still, at:3.51) { mask }!
+    precondition(level(r.refinedMask(solid)) == 255)
+    let gone = gate.resolve(still, at:3.68) { black }!
+    precondition(level(r.refinedMask(gone)) == 0)
+    precondition(level(gate.resolve(still, at:4) { mask }!) == 255)
+    precondition(level(gate.resolve(still, at:4.17) { black }!) <= 37)
+    precondition(level(gate.resolve(hand, at:4.2) { mask }!) == 255)
+    precondition(level(gate.resolve(hand, at:4.37) { gray(0.9) }!) >= 240)
+    gate.reset()
+    _ = read(still, 5)
+    precondition(gate.contourStrength == 0)
+    _ = read(hand, 5.04)
+    precondition(gate.contourStrength == 1)
+    _ = read(hand, 5.15)
+    precondition((0.4...0.6).contains(gate.contourStrength))
+    _ = read(hand, 5.22)
+    precondition(gate.contourStrength == 0)
+    _ = read(still, 5.25)
+    precondition(gate.contourStrength == 1)
+    precondition(read(hand, 5.28, false) == nil && gate.contourStrength == 0)
+    gate.reset()
+    precondition(gate.contourStrength == 0)
+    print("PASS motion correction activates, fades, clears on failure and reset")
+    print("PASS bounded three-mask history, edge reversal, gap and motion recovery")
+    print("PASS stationary smoothing, no ghost, motion, failure and reset")
     print("PASS adaptive mask: 30/12 fps, cut, failure, restart, clock, format, local motion")
  }
 
@@ -112,6 +192,11 @@ import CoreMediaIO
     checkSubjectLock()
     checkAdaptiveMask()
     checkLabels()
+    #if MAC_APP_STORE
+    precondition(AuthorChoice.visible == [.praise, .suggestion])
+    #else
+    precondition(AuthorChoice.visible == AuthorChoice.allCases)
+    #endif
     let choices = AuthorChoice.allCases.flatMap { $0.options.map { $0.0 } }
     precondition(choices.count == 11 && Set(choices).count == 11 && AuthorChoice.treat.options.isEmpty)
     precondition(AuthorFeedback.request(for: "unlisted") == nil)
@@ -167,6 +252,48 @@ import CoreMediaIO
             }
         }
     }
+    // Preserve both endpoints and the midpoint while narrowing the soft edge.
+    for (value, expected) in [(0.0,0),(0.25,0),(0.32,0),(0.4,34),(0.5,128),(0.6,221),(0.68,255),(0.75,255),(1.0,255)] {
+        let gray=CIImage(color:CIColor(red:value,green:value,blue:value))
+        var pixel:UInt8=0
+        r.context.render(r.refinedMask(gray),toBitmap:&pixel,rowBytes:1,
+                         bounds:CGRect(x:0,y:0,width:1,height:1),format:.L8,colorSpace:nil)
+        precondition(abs(Int(pixel)-expected)<=2,"mask transition at \(value) gave \(pixel)")
+    }
+    if MTLCreateSystemDefaultDevice()?.supportsDynamicLibraries == true {
+        precondition(Renderer.contourKernel != nil)
+        // The same uncertain silhouette must follow a moving image edge in both directions.
+        let rect = CGRect(x:0, y:0, width:64, height:32)
+        func row(_ x: Int, halfWidth: CGFloat = 2, speck: Bool = false) -> [UInt8] {
+            let ramp = CIFilter(name:"CILinearGradient", parameters:[
+                "inputPoint0":CIVector(x:32.5-halfWidth,y:16), "inputPoint1":CIVector(x:32.5+halfWidth,y:16),
+                "inputColor0":CIColor.black, "inputColor1":CIColor.white
+            ])!.outputImage!.cropped(to:rect)
+            var subject = CIImage(color:.white).cropped(to:CGRect(x:x,y:0,width:64-x,height:32))
+                .composited(over:CIImage(color:.black)).cropped(to:rect)
+            if speck {
+                subject = CIImage(color:.white).cropped(to:CGRect(x:32,y:16,width:1,height:1))
+                    .composited(over:subject)
+            }
+            var pixels = [UInt8](repeating:0,count:64)
+            r.context.render(r.refinedMask(r.contourMask(ramp,subject)),toBitmap:&pixels,rowBytes:64,
+                bounds:CGRect(x:0,y:16,width:64,height:1),format:.L8,colorSpace:nil)
+            return pixels
+        }
+        let noisy = row(34,speck:true)
+        precondition(noisy[32] <= 129 && noisy[31] == 0 && noisy[33] == 255)
+        print("PASS isolated bright pixel cannot pull background across the contour")
+        let left = row(31), right = row(34)
+        precondition(left[32] > 225 && right[32] < 15)
+        precondition(left[28] == 0 && right[36] == 255 && row(31) == left)
+        // A softer mask must not snap to either extreme as the edge moves.
+        let softLeft = row(31, halfWidth:3), softRight = row(34, halfWidth:3)
+        precondition(abs(Int(softLeft[32])-221) <= 4 && abs(Int(softRight[32])-34) <= 4)
+        precondition(softLeft[31] < 128 && softRight[33] > 128)
+        precondition(row(31, halfWidth:3) == softLeft)
+        print("PASS Metal contour follows moving edge without history or background expansion")
+    }
+    print("PASS mask edge transition")
     check(nil,nil)
     for i in 0...3 {
         l.place(i); check(mask,(Int(l.x*1920),Int(l.y*1080)))
@@ -208,7 +335,37 @@ import CoreMediaIO
     let old=try JSONDecoder().decode(Layout.self,from:Data(#"{"size":0.12,"camera":"","x":0.88,"y":0.91,"mirror":true}"#.utf8))
     precondition(old.transparency==0 && old.mirror && old.size==0.12 && old.x==0.88 && old.y==0.91)
     precondition(old.saturation==100 && old.mood==nil)
-    precondition(old.fps == 30)
+    precondition(old.fps == 30 && old.background == 1)
+    var grayLayout = Layout()
+    grayLayout.background = 0.5
+    grayLayout.apply(.quiet)
+    grayLayout.restoreMood()
+    let savedGray = try JSONDecoder().decode(Layout.self, from: JSONEncoder().encode(grayLayout))
+    precondition(savedGray.background == 0.5)
+    grayLayout = Layout()
+    grayLayout.size = 1
+    grayLayout.move(0.5,0.5)
+    func grayLayoutCheck(_ level:Double, _ alpha:Double, _ matte:CIImage?) {
+        grayLayout.background = level
+        grayLayout.transparency = alpha
+        let buffer = r.frame(r.compose(input,matte,grayLayout))!.imageBuffer!
+        CVPixelBufferLockBaseAddress(buffer,.readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer,.readOnly) }
+        let row = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to:UInt8.self)
+            .advanced(by:540*CVPixelBufferGetBytesPerRow(buffer))
+        for x in [0,240,960,1680,1919] {
+            let a = x == 960 && matte != nil ? 1-alpha/100 : 0
+            let bg = level*(1-a)
+            for (i,v) in [bg,bg,bg+a,1].enumerated() {
+                precondition(abs(Double(row[4*x+i])-v*255)<2,"grayLayout output x=\(x) channel=\(i) actual=\(row[4*x+i]) expected=\(v*255)")
+            }
+        }
+    }
+    for level in [0.0,0.5,0.86,1.0] {
+        grayLayoutCheck(level,0,nil)
+        for alpha in [0.0,50,100] { grayLayoutCheck(level,alpha,mask) }
+    }
+    print("PASS background levels, opacity, mask loss, mood and persistence")
     for (index, rate) in Layout.rates.enumerated() {
         var choice=old
         choice.apply(.quiet)
