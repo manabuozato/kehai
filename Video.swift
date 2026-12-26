@@ -312,7 +312,7 @@ final class Renderer {
         let full = CIImage(cvPixelBuffer:m)
         var keep = 0..<w
         if solo {
-            guard let span=lock.select(p,w,h,row) else {return nil}
+            guard let span=lock.select(p,w,h,row,at:ProcessInfo.processInfo.systemUptime) else {return nil}
             keep=span
         }
         var solid=0, empty=0, left=w, right=0, bottom=0
@@ -420,14 +420,20 @@ final class Renderer {
         let t=CGAffineTransform(translationX:canvas.width*layout.x,y:canvas.height*(1-layout.y))
             .scaledBy(x:layout.mirror ? -scale : scale,y:scale).translatedBy(x:-box.midX,y:-box.midY)
         let m=refinedMask(contourMask(mask,input,strength:contourStrength).transformed(by:t))
-        let foreground = input.transformed(by:t)
+        // The mask can reach past the camera frame, where there are no pixels.
+        // Extend the edge colour, then keep only whole pixels inside the frame.
+        let foreground = input.clampedToExtent().transformed(by:t)
+        let edge = box.applying(t)
+        let frame = CGRect(x:ceil(edge.minX), y:ceil(edge.minY),
+                           width:max(0,floor(edge.maxX)-ceil(edge.minX)), height:max(0,floor(edge.maxY)-ceil(edge.minY)))
         let colored = layout.saturation == 100 ? foreground :
             foreground.applyingFilter("CIColorControls",parameters:[kCIInputSaturationKey:layout.saturation/100])
         // Contrast can push the mask outside 0...1, tinting a mid-gray backdrop.
         // Keep the original white pipeline unchanged.
         let blendMask = gray == 1 ? m : m.applyingFilter("CIColorClamp")
         let result = colored.applyingFilter("CIBlendWithMask",parameters:[
-            kCIInputBackgroundImageKey:background,kCIInputMaskImageKey:blendMask]).cropped(to:canvas)
+            kCIInputBackgroundImageKey:background,kCIInputMaskImageKey:blendMask])
+            .cropped(to:frame).composited(over:background).cropped(to:canvas)
         guard layout.transparency > 0 else { return result }
         let veil = CIImage(color: CIColor(red: gray, green: gray, blue: gray, alpha: layout.transparency / 100))
         return veil.cropped(to: canvas).composited(over: result.applyingFilter("CIColorClamp"))
@@ -456,9 +462,24 @@ struct SubjectLock {
     private var separated = 0
     private var protectedSide = 0
     private var clean = 0
+    // The lock must expire. Otherwise a subject who returns in another place,
+    // or two people from the start, would stay white for the whole meeting.
+    private static let vacancy = 3.0, relocation = 5.0, ambiguity = 3.0
+    private var vacantSince: Double?
+    private var ambiguousSince: Double?
+    private var candidate: (span: Range<Int>, since: Double)?
+    // After an empty view, someone walks in from an edge. Do not lock onto the
+    // first visible sliver. Follow a lone silhouette until it settles.
+    private static let settling = 3.0
+    private var arriving = false
+    private var arrivedAt: Double?
+    private mutating func release() {
+        anchor=nil; excluded=nil; candidate=nil
+        separated=0; protectedSide=0; clean=0
+    }
     private(set) var left=0, right=0, bottom=0
     private var counts = [Int](repeating: 0, count: 64)
-    mutating func select(_ p: UnsafePointer<UInt8>, _ w: Int, _ h: Int, _ row: Int) -> Range<Int>? {
+    mutating func select(_ p: UnsafePointer<UInt8>, _ w: Int, _ h: Int, _ row: Int, at now: Double = 0) -> Range<Int>? {
         guard w >= 64, h >= 32 else { return nil }
         left=w; right=0; bottom=0
         var solid=0, empty = 0, bits: UInt64 = 0
@@ -475,10 +496,19 @@ struct SubjectLock {
             }
             for i in 0..<64 where base[i] > 0 { bits |= UInt64(1) << i; left=min(left,i*w/64); right=max(right,(i+1)*w/64-1) }
         }
-        guard solid > max(3,h/48), empty > h/9, bits != 0 else { return nil }
+        guard solid > max(3,h/48), bits != 0 else {
+            candidate=nil; ambiguousSince=nil
+            let since=vacantSince ?? now
+            vacantSince=since
+            if now-since >= Self.vacancy { release(); arriving=true; arrivedAt=nil }
+            return nil
+        }
+        vacantSince=nil
+        guard empty > h/9 else { return nil }
         bits |= (bits << 1) & (bits >> 1)
         var found=0
         var chosen: Range<Int>?, best=0, other: Range<Int>?
+        var largest: Range<Int>?, largestMass=0
         while bits != 0 {
             let lo=bits.trailingZeroBitCount, hi=lo+(~(bits >> lo)).trailingZeroBitCount
             bits &= UInt64.max << hi
@@ -486,8 +516,9 @@ struct SubjectLock {
             for i in lo..<hi { mass += counts[i] }
             guard mass > max(3,h/24) else {continue}
             found+=1
-            guard found <= 2 else { return nil }
+            guard found <= 2 else { candidate=nil; ambiguousSince=nil; return nil }
             let span=lo..<hi
+            if mass > largestMass && excluded?.overlaps(span) != true { largest=span; largestMass=mass }
             var score=mass
             if let a=anchor {
                 let overlap=min(hi,a.upperBound)-max(lo,a.lowerBound)
@@ -496,8 +527,30 @@ struct SubjectLock {
             if score > best { other=chosen ?? other; chosen=span; best=score }
             else { other=span }
         }
-        guard let picked=chosen else {return nil}
-        if anchor == nil && other != nil { return nil }
+        if arriving {
+            let since=arrivedAt ?? now
+            arrivedAt=since
+            if found > 1 || now-since >= Self.settling { arriving=false }
+            else if let span=largest { anchor=span; chosen=span }
+        }
+        guard let picked=chosen else {
+            // Someone else is in view. Accept them only after they stay put,
+            // never a passer-by or the person already excluded beside the subject.
+            ambiguousSince=nil
+            guard let span=largest else { candidate=nil; return nil }
+            if let c=candidate, (min(span.upperBound,c.span.upperBound)-max(span.lowerBound,c.span.lowerBound))*2 >= max(span.count,c.span.count) {
+                if now-c.since >= Self.relocation { release() }
+            } else { candidate=(span,now) }
+            return nil
+        }
+        candidate=nil
+        if anchor == nil && other != nil {
+            // Wait for one person to leave, then settle on the larger silhouette.
+            let since=ambiguousSince ?? now
+            ambiguousSince=since
+            guard now-since >= Self.ambiguity else { return nil }
+        }
+        ambiguousSince=nil
         // Hold only the boundary facing the newcomer. The current mask still
         // determines the face, the free side, and all background pixels.
         if let a=anchor, other == nil {

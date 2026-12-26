@@ -36,9 +36,9 @@ cp -R Camera/en.lproj Camera/ja.lproj "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 plutil -replace CFBundleIconFile -string kehai.icns "$app/Contents/Info.plist"
 sed "s/TEAMID/$team/g" Camera/Info.plist > "$plugin/Contents/Info.plist"
-# Host 50 uses camera extension 49.
-plutil -replace CFBundleVersion -string 50 "$app/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string 0.9.23 "$app/Contents/Info.plist"
+# Host 53 uses camera extension 49.
+plutil -replace CFBundleVersion -string 53 "$app/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.9.26 "$app/Contents/Info.plist"
 plutil -insert CFBundleDevelopmentRegion -string en "$app/Contents/Info.plist"
 for key in CFBundleName CFBundleExecutable; do
   plutil -replace "$key" -string "kehai wo kese" "$app/Contents/Info.plist"

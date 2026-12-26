@@ -75,6 +75,101 @@ import CoreMediaIO
   precondition(test([]) == nil)
   print("PASS gradual reach, recovery, lateral movement and disjoint rejection")
   print("PASS wide silhouette, return, disjoint stranger and empty frame")
+  // Times are seconds at 30 fps. Returns the first visible time after start.
+  var clock = 0.0
+  func hold(_ spans: [Range<Int>], _ seconds: Double) -> (first: Double?, last: Range<Int>?) {
+   var bytes = [UInt8](repeating:0,count:384*216)
+   for y in 30..<216 { for span in spans {
+    for x in span.lowerBound*6..<span.upperBound*6 {bytes[y*384+x]=255}
+   }}
+   let start=clock
+   var first: Double?, last: Range<Int>?
+   for _ in 0..<Int(seconds*30) {
+    last=bytes.withUnsafeBufferPointer {lock.select($0.baseAddress!,384,216,384,at:clock)}
+    if last != nil && first == nil { first=clock-start }
+    clock+=1/30.0
+   }
+   return (first,last)
+  }
+  lock = SubjectLock()
+  precondition(hold([8..<26],1).first == 0)
+  precondition(hold([],3.5).first == nil)
+  precondition(hold([36..<54],1).first == 0)
+  lock = SubjectLock()
+  precondition(hold([16..<46],1).first == 0)
+  precondition(hold([],3.5).first == nil)
+  precondition(hold([25..<38],1).first == 0)
+  print("PASS subject returns elsewhere or smaller after three empty seconds")
+  lock = SubjectLock()
+  _ = hold([8..<26],1)
+  precondition(hold([],2).first == nil)
+  precondition(hold([36..<54],4).first == nil)
+  precondition(hold([8..<26],1).first == 0)
+  let moved=hold([36..<54],7)
+  precondition(moved.first! >= 5 && moved.first! < 5.2 && moved.last == 0..<384)
+  print("PASS short absence keeps the lock, settled relocation after five seconds")
+  lock = SubjectLock()
+  _ = hold([8..<20],1)
+  for x in stride(from:24,to:50,by:1) { precondition(hold([x..<(x+12)],0.4).first == nil) }
+  lock = SubjectLock()
+  _ = hold([8..<26],1)
+  _ = hold([8..<26,40..<54],2)
+  precondition(hold([40..<54],60).first == nil)
+  print("PASS walking passer-by and excluded bystander stay hidden")
+  lock = SubjectLock()
+  let pair=hold([4..<16,30..<56],5)
+  precondition(pair.first! >= 3 && pair.first! < 3.2 && pair.last == 138..<384)
+  precondition(hold([4..<16,24..<36,44..<56],5).first == nil)
+  print("PASS two people from the start settle on the larger silhouette")
+  for speed in [8.0,16,30] { for side in 0..<3 {
+   lock = SubjectLock()
+   _ = hold([8..<26],1)
+   _ = hold([],4)
+   var hidden=0
+   for i in 0..<240 {
+    let t=Double(i)/30
+    let x=side == 0 ? max(36,64-speed*t) : side == 1 ? min(40,-18+speed*t) :
+        t*speed < 44 ? 64-speed*t : min(38,20+speed*(t-44/speed))
+    let lo=max(0,Int(x)), hi=min(64,Int(x)+18)
+    if hi-lo >= 3 && hold([lo..<hi],1/30.0+0.0001).first == nil { hidden+=1 }
+   }
+   precondition(hidden <= 3)
+  }}
+  lock = SubjectLock()
+  _ = hold([],4)
+  precondition(hold([30..<48],4).first == 0)
+  precondition(hold([4..<16],2).first == nil)
+  print("PASS walking in from either edge stays visible, then locks")
+ }
+
+ // A bright camera image on white must never produce a dark pixel, even when
+ // the subject touches a camera edge that lies inside the output canvas.
+ static func checkCameraFrame() {
+  let renderer=Renderer(), full=CGRect(x:0,y:0,width:1920,height:1080)
+  let input=CIImage(color:CIColor(red:0.78,green:0.78,blue:0.78)).cropped(to:full)
+  for mirror in [false,true] { for strength in [0.0,1] { for side in 0..<4 {
+   var b: CVPixelBuffer?
+   CVPixelBufferCreate(nil,512,384,kCVPixelFormatType_OneComponent8,[kCVPixelBufferIOSurfacePropertiesKey:[:]] as CFDictionary,&b)
+   CVPixelBufferLockBaseAddress(b!,[])
+   let p=CVPixelBufferGetBaseAddress(b!)!.assumingMemoryBound(to:UInt8.self), row=CVPixelBufferGetBytesPerRow(b!)
+   for y in 0..<384 { for x in 0..<512 {
+    p[y*row+x] = [x<110 && y>120, x>400 && y>120, x>180 && x<330 && y<260, x>180 && x<330 && y>120][side] ? 255:0
+   }}
+   CVPixelBufferUnlockBaseAddress(b!,[])
+   var layout=Layout(); layout.zoom(0.624); layout.move(0.4,0.45); layout.mirror=mirror
+   let out=renderer.frame(renderer.compose(input,CIImage(cvPixelBuffer:b!),layout,contourStrength:strength))!.imageBuffer!
+   CVPixelBufferLockBaseAddress(out,.readOnly)
+   let q=CVPixelBufferGetBaseAddress(out)!.assumingMemoryBound(to:UInt8.self), stride=CVPixelBufferGetBytesPerRow(out)
+   var seen=0
+   for y in 0..<1080 { for x in 0..<1920 {
+    let v=q[y*stride+x*4+1]
+    precondition(v>=190)
+    if v<230 { seen+=1 }
+   }}
+   CVPixelBufferUnlockBaseAddress(out,.readOnly)
+   precondition(seen>20_000)
+  }}}
+  print("PASS no dark block when the subject touches any camera edge")
  }
 
  static func checkAdaptiveMask() {
@@ -294,6 +389,7 @@ import CoreMediaIO
         print("PASS Metal contour follows moving edge without history or background expansion")
     }
     print("PASS mask edge transition")
+    checkCameraFrame()
     check(nil,nil)
     for i in 0...3 {
         l.place(i); check(mask,(Int(l.x*1920),Int(l.y*1080)))
